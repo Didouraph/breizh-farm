@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612122015">
+<meta name="bf-version" content="202612122045">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 1 minute à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -172,13 +172,14 @@ const OPS={
  engrais:{n:"Épandage d'engrais",roles:['epandeur'],eta:15},
  moisson:{n:'Moisson',roles:['moissonneuse','coupe','benne'],eta:140},
  moissonMais:{n:'Récolte du maïs grain',roles:['moissonneuse','cueilleur','benne'],eta:160},
- ensilage:{n:'Ensilage',roles:['ensileuse','benne'],eta:230},
- herbe:{n:"Fauche et récolte de l'herbe",roles:['faucheuse','andaineur','collecte'],eta:90},
+ ensilage:{n:'Ensilage du maïs',roles:['ensileuse','becmais','benne'],eta:230},
+ herbe:{n:"Herbe à l'autochargeuse ou à la presse",roles:['faucheuse','andaineur','collecte'],eta:90},
+ herbeEns:{n:"Ensilage d'herbe à l'ensileuse",roles:['faucheuse','andaineur','ensileuse','pickup','benne'],eta:120},
  arrachage:{n:'Arrachage',roles:['arracheuse','benne'],eta:350},
  recolteLeg:{n:'Récolte des légumes',roles:['plateforme'],eta:600},
  pommes:{n:'Ramassage des pommes',roles:['ramasseuse'],eta:250}
 };
-const ROLE_N={sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'autochargeuse, presse ou ensileuse',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
+const ROLE_N={sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'autochargeuse ou presse',becmais:'bec à maïs (pour ensileuse)',pickup:'pick-up à herbe (pour ensileuse)',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
 // seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 1 min)
 const CROPS={
  ble:{n:'Blé tendre',y:7.5,seed:140,out:'ble',col:'#e0b94a',e:'🌾',sop:'semis',hv:'moisson'},
@@ -189,7 +190,7 @@ const CROPS={
  sarrasin:{n:'Blé noir',y:1.8,seed:90,out:'sarrasin',col:'#d496b4',e:'🌸',sop:'semis',hv:'moisson'},
  pdt:{n:'Pomme de terre',y:42,seed:2000,out:'pdt',col:'#a98656',e:'🥔',leg:1,sop:'planteuse',hv:'arrachage'},
  choufleur:{n:'Chou-fleur',y:22,seed:1500,out:'choufleur',col:'#86b892',e:'🥦',leg:1,sop:'repiquage',hv:'recolteLeg'},
- prairie:{n:'Prairie (herbe)',perm:1,est:1,y:4,seed:150,out:'ensilage',col:'#4a8f3c',e:'🌿',sop:'semis',hv:'herbe'},
+ prairie:{n:'Prairie (herbe)',perm:1,est:1,y:4,seed:150,out:'ensilage',col:'#4a8f3c',e:'🌿',sop:'semis',hv:['herbe','herbeEns']},
  verger:{n:'Verger à cidre',perm:1,est:3,y:25,seed:9000,out:'pommes',col:'#6a8a36',e:'🍎',sop:null,hv:'pommes'}
 };
 const ANIMALS={
@@ -215,7 +216,7 @@ const BUILD={
  eolienne:{n:'Éolienne',e:'💨',c:1500000,up:40,cash:900,d:'Selon le vent, +20 % dans le Finistère'}
 };
 const ORDER=['usine','minoterie','cidrerie','laiterie','methaniseur','eolienne'];
-const MCAT={trac:'Tracteurs',sol:'Travail du sol',semis:'Semis & plantation',soin:'Fertilisation',recolte:'Récolte',fourrage:'Fourrage',transport:'Transport',elevage:'Élevage'};
+const MCAT={trac:'Tracteurs',sol:'Travail du sol',semis:'Semis & plantation',soin:'Fertilisation',moisson:'Moisson',ensil:'Ensilage',fourrage:'Fauche & fourrage',arrach:'Patates, légumes, pommes',transport:'Transport',elevage:'Élevage'};
 // cap = ha/min ; req = puissance mini du tracteur
 const MACH={
  t50:{n:'Tracteur compact 50 ch',cat:'trac',hp:50,c:38000},
@@ -239,28 +240,51 @@ const MACH={
  epand:{n:"Épandeur d'engrais 24 m",cat:'soin',roles:['epandeur'],req:90,cap:10,c:16000},
  pulveT:{n:'Pulvérisateur traîné 24 m',cat:'soin',roles:['epandeur'],req:130,cap:8,c:55000},
  pulveA:{n:'Pulvérisateur automoteur 36 m',cat:'soin',roles:['epandeur'],self:1,cap:18,c:240000},
- moissO:{n:"Moissonneuse-batteuse d'occasion",cat:'recolte',roles:['moissonneuse'],self:1,cap:1.5,c:120000},
- moissS:{n:'Moissonneuse-batteuse à secoueurs',cat:'recolte',roles:['moissonneuse'],self:1,cap:3,c:290000},
- moissR:{n:'Moissonneuse-batteuse à rotor',cat:'recolte',roles:['moissonneuse'],self:1,cap:7.5,c:560000},
- coupe4:{n:'Coupe à céréales 4,5 m',cat:'recolte',roles:['coupe'],att:1,cap:2,c:18000},
- coupe6:{n:'Coupe à céréales 6 m',cat:'recolte',roles:['coupe'],att:1,cap:3.8,c:35000},
- coupe9:{n:'Coupe à céréales 9 m',cat:'recolte',roles:['coupe'],att:1,cap:7.5,c:62000},
- cueil6:{n:'Cueilleur à maïs 6 rangs',cat:'recolte',roles:['cueilleur'],att:1,cap:3.5,c:55000},
- cueil8:{n:'Cueilleur à maïs 8 rangs',cat:'recolte',roles:['cueilleur'],att:1,cap:6,c:82000},
- ensilT:{n:'Ensileuse traînée',cat:'recolte',roles:['ensileuse','collecte'],req:180,cap:1.5,c:65000},
- ensilA:{n:'Ensileuse automotrice',cat:'recolte',roles:['ensileuse','collecte'],self:1,cap:5.5,c:430000},
- arrach1:{n:'Arracheuse 1 rang',cat:'recolte',roles:['arracheuse'],req:130,cap:.7,c:72000},
- arrachA:{n:'Arracheuse automotrice',cat:'recolte',roles:['arracheuse'],self:1,cap:2,c:360000},
- plateforme:{n:'Plateforme de récolte légumes',cat:'recolte',roles:['plateforme'],req:50,cap:.8,c:45000},
- ramass:{n:'Secoueur-ramasseuse à pommes',cat:'recolte',roles:['ramasseuse'],req:90,cap:1,c:62000},
- fauch3:{n:'Faucheuse 3 m',cat:'fourrage',roles:['faucheuse'],req:90,cap:3,c:15000},
- fauch9:{n:'Faucheuses combinées 9 m',cat:'fourrage',roles:['faucheuse'],req:180,cap:9,c:62000},
+ // --- moisson : moissonneuse + barre de coupe (grain) ou cueilleur (maïs grain) + benne
+ moissO:{n:"Moissonneuse-batteuse d'occasion",cat:'moisson',roles:['moissonneuse'],self:1,cap:1.5,c:120000},
+ moissC:{n:'Moissonneuse compacte 4 secoueurs',cat:'moisson',roles:['moissonneuse'],self:1,cap:2.2,c:190000},
+ moissS:{n:'Moissonneuse-batteuse 6 secoueurs',cat:'moisson',roles:['moissonneuse'],self:1,cap:3,c:290000},
+ moissR:{n:'Moissonneuse-batteuse à rotor',cat:'moisson',roles:['moissonneuse'],self:1,cap:7.5,c:560000},
+ moissR2:{n:'Moissonneuse à double rotor',cat:'moisson',roles:['moissonneuse'],self:1,cap:11,c:820000},
+ coupe4:{n:'Barre de coupe 4,5 m',cat:'moisson',roles:['coupe'],att:'moissonneuse',cap:2,c:18000},
+ coupe6:{n:'Barre de coupe 6 m',cat:'moisson',roles:['coupe'],att:'moissonneuse',cap:3.8,c:35000},
+ coupe9:{n:'Barre de coupe 9 m',cat:'moisson',roles:['coupe'],att:'moissonneuse',cap:7.5,c:62000},
+ coupeT:{n:'Barre de coupe à tapis 12 m',cat:'moisson',roles:['coupe'],att:'moissonneuse',cap:11,c:110000},
+ cueil6:{n:'Cueilleur à maïs 6 rangs',cat:'moisson',roles:['cueilleur'],att:'moissonneuse',cap:3.5,c:55000},
+ cueil8:{n:'Cueilleur à maïs 8 rangs',cat:'moisson',roles:['cueilleur'],att:'moissonneuse',cap:6,c:82000},
+ cueil12:{n:'Cueilleur à maïs 12 rangs',cat:'moisson',roles:['cueilleur'],att:'moissonneuse',cap:10,c:130000},
+ // --- ensilage : ensileuse + bec à maïs (maïs) ou pick-up (herbe) + benne
+ ensilT:{n:'Ensileuse traînée',cat:'ensil',roles:['ensileuse'],req:180,cap:1.5,c:65000},
+ ensilA:{n:'Ensileuse automotrice 500 ch',cat:'ensil',roles:['ensileuse'],self:1,cap:4,c:380000},
+ ensilA2:{n:'Ensileuse automotrice 800 ch',cat:'ensil',roles:['ensileuse'],self:1,cap:7,c:560000},
+ bec4:{n:'Bec à maïs 4 rangs',cat:'ensil',roles:['becmais'],att:'ensileuse',cap:1.8,c:28000},
+ bec8:{n:'Bec à maïs 8 rangs',cat:'ensil',roles:['becmais'],att:'ensileuse',cap:4.5,c:60000},
+ bec12:{n:'Bec à maïs 12 rangs',cat:'ensil',roles:['becmais'],att:'ensileuse',cap:7.5,c:95000},
+ pick3:{n:'Pick-up à herbe 3 m',cat:'ensil',roles:['pickup'],att:'ensileuse',cap:5,c:22000},
+ pick4:{n:'Pick-up à herbe 4 m',cat:'ensil',roles:['pickup'],att:'ensileuse',cap:8,c:34000},
+ // --- fauche & fourrage (outils pour tracteur)
+ fauch3:{n:'Faucheuse arrière 3 m',cat:'fourrage',roles:['faucheuse'],req:90,cap:3,c:15000},
+ faucF:{n:'Faucheuse frontale 3 m',cat:'fourrage',roles:['faucheuse'],req:90,cap:3,c:17000},
+ faucC:{n:'Faucheuse conditionneuse 3,2 m',cat:'fourrage',roles:['faucheuse'],req:130,cap:4.2,c:32000},
+ fauch9:{n:'Combiné faucheuses 9 m',cat:'fourrage',roles:['faucheuse'],req:180,cap:9,c:62000},
  andain:{n:'Andaineur 2 rotors',cat:'fourrage',roles:['andaineur'],req:90,cap:5.5,c:19000},
- autoch:{n:'Autochargeuse 40 m³',cat:'fourrage',roles:['collecte'],req:130,cap:2.5,c:78000},
+ andain4:{n:'Andaineur 4 rotors',cat:'fourrage',roles:['andaineur'],req:130,cap:10,c:52000},
+ pressR:{n:'Presse à balles rondes',cat:'fourrage',roles:['collecte'],req:90,cap:2,c:38000},
  presse:{n:'Presse-enrubanneuse',cat:'fourrage',roles:['collecte'],req:130,cap:2.2,c:98000},
+ autoch:{n:'Autochargeuse 40 m³',cat:'fourrage',roles:['collecte'],req:130,cap:2.5,c:78000},
+ autoch2:{n:'Autochargeuse 60 m³',cat:'fourrage',roles:['collecte'],req:180,cap:4.5,c:120000},
+ // --- pommes de terre, légumes, pommes
+ arrach1:{n:'Arracheuse 1 rang',cat:'arrach',roles:['arracheuse'],req:130,cap:.7,c:72000},
+ arrach2:{n:'Arracheuse 2 rangs',cat:'arrach',roles:['arracheuse'],req:180,cap:1.3,c:140000},
+ arrachA:{n:'Arracheuse automotrice',cat:'arrach',roles:['arracheuse'],self:1,cap:2,c:360000},
+ plateforme:{n:'Plateforme de récolte légumes',cat:'arrach',roles:['plateforme'],req:50,cap:.8,c:45000},
+ ramass:{n:'Secoueur-ramasseuse à pommes',cat:'arrach',roles:['ramasseuse'],req:90,cap:1,c:62000},
+ // --- transport
  benne10:{n:'Benne 10 t',cat:'transport',roles:['benne'],req:90,cap:2.5,c:12000},
  benne14:{n:'Benne 14 t',cat:'transport',roles:['benne'],req:130,cap:3.8,c:22000},
  benne24:{n:'Benne 24 t',cat:'transport',roles:['benne'],req:180,cap:8,c:42000},
+ benne30:{n:'Benne 30 t',cat:'transport',roles:['benne'],req:240,cap:12,c:60000},
+ remEns:{n:"Remorque d'ensilage 40 m³",cat:'transport',roles:['benne'],req:180,cap:9,c:55000},
  melang:{n:'Mélangeuse-distributrice 14 m³',cat:'elevage',roles:['melangeuse'],req:90,c:42000},
  tonne:{n:'Tonne à lisier 18 m³',cat:'elevage',roles:['lisier'],req:180,c:58000},
  telesc:{n:'Télescopique',cat:'elevage',roles:['manut'],self:1,c:110000}
@@ -398,7 +422,9 @@ const mById=uid=>S.mach.find(m=>m.uid===uid);
 const towed=m=>{const d=MACH[m.k];return!d.self&&!d.att&&!d.hp};
 const roleCat=r=>(Object.values(MACH).find(d=>(d.roles||[]).includes(r))||{}).cat||'trac';
 const needMissing=b=>Object.keys(BUILD[b].need||{}).filter(r=>!hasRole(r));
-function jobOf(crop,kind,fert){const cr=CROPS[crop];const ops=kind==='sow'?['prep',cr.sop,fert&&'engrais'].filter(Boolean):[cr.hv];return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
+const meths=crop=>{const h=CROPS[crop].hv;return Array.isArray(h)?h:[h]};
+function bestMeth(o){const ms=meths(o.crop),sv=((o.plan||{}).harv||{}).meth;if(ms.includes(sv))return sv;return ms.find(m=>OPS[m].roles.every(hasRole))||ms[0]}
+function jobOf(crop,kind,fert,meth){const cr=CROPS[crop],ms=meths(crop);const ops=kind==='sow'?['prep',cr.sop,fert&&'engrais'].filter(Boolean):[ms.includes(meth)?meth:ms[0]];return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
 function needHp(tools){let r=0;for(const k in tools){const m=mById(tools[k]);if(m&&towed(m))r=Math.max(r,MACH[m.k].req)}return r}
 // propose le meilleur matériel libre, en reprenant le choix précédent quand c'est possible
 function autoPlan(roles,t,pref){pref=pref||{};const pt=pref.tools||{},tools={},taken=new Set();
@@ -408,7 +434,7 @@ function autoPlan(roles,t,pref){pref=pref||{};const pt=pref.tools||{},tools={},t
   const req=needHp(tools);let tr=null;
   if(req){const c=tractors().filter(m=>MACH[m.k].hp>=req);const pick=c.find(m=>m.uid===pref.tr&&(m.busy||0)<=t)||c.filter(m=>(m.busy||0)<=t).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0]||c[0];tr=pick?pick.uid:null}
   return{tools,tr}}
-function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=jobOf(crop,kind,fert);
+function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=jobOf(crop,kind,fert,plan.meth);
   for(const r of roles){const m=mById(plan.tools[r]);if(!m)P.push({txt:`${ROLE_N[r]} (à acheter)`});else if((m.busy||0)>t)P.push({txt:`${MACH[m.k].n} (occupé)`})}
   const req=needHp(plan.tools);
   if(req){const tr=mById(plan.tr);if(!tr)P.push({txt:maxHp()<req?`tracteur d'au moins ${req} ch (à acheter)`:'choisis un tracteur'});else if(MACH[tr.k].hp<req)P.push({txt:`tracteur d'au moins ${req} ch`});else if((tr.busy||0)>t)P.push({txt:`${MACH[tr.k].n} (occupé)`})}
@@ -419,14 +445,14 @@ function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=j
 const jobDur=(kind,ms,ha)=>(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN;
 function launch(id,kind,crop,fert,plan,t){const o=S.own[id],p=BYID[id];
   const P=problems(id,kind,crop,fert,plan,t);if(P.length)return P;
-  const{ops}=jobOf(crop,kind,fert);const ms=Object.values(plan.tools).map(mById);
+  const{ops}=jobOf(crop,kind,fert,plan.meth);const ms=Object.values(plan.tools).map(mById);
   const d=jobDur(kind,ms,p.ha);
   spend(ops.reduce((a,op)=>a+OPS[op].eta*.2,0)*p.ha,t);
   ms.forEach(m=>{m.busy=t+d;m.job=id});if(plan.tr){const tr=mById(plan.tr);tr.busy=t+d;tr.job=id}
   if(kind==='sow'){S.seeds[crop]-=p.ha;o.crop=crop;o.fert=!!fert;o.fertOk=!!fert;if(fert)S.engrais=Math.max(0,S.engrais-p.ha*ENGRAIS.dose);o.wantSow=false}
-  o.plan=o.plan||{};o.plan[kind]={tools:{...plan.tools},tr:plan.tr};o.block=null;o.st=kind==='sow'?'sowing':'harv';o.start=t;o.until=t+d;o.used=[...ms.map(m=>m.uid),plan.tr].filter(Boolean);dirty=true;return null}
+  o.plan=o.plan||{};o.plan[kind]={tools:{...plan.tools},tr:plan.tr,meth:plan.meth};o.block=null;o.st=kind==='sow'?'sowing':'harv';o.start=t;o.until=t+d;o.used=[...ms.map(m=>m.uid),plan.tr].filter(Boolean);dirty=true;return null}
 function tryAuto(id,kind,t){const o=S.own[id];const fert=kind==='sow'?!!o.fert:false;
-  const plan=autoPlan(jobOf(o.crop,kind,fert).roles,t,(o.plan||{})[kind]);const P=launch(id,kind,o.crop,fert,plan,t);
+  const meth=kind==='harv'?bestMeth(o):undefined;const plan=autoPlan(jobOf(o.crop,kind,fert,meth).roles,t,(o.plan||{})[kind]);plan.meth=meth;const P=launch(id,kind,o.crop,fert,plan,t);
   const b=P?`${kind==='sow'?'Semis':'Récolte'} en attente — il manque : ${P.map(x=>x.txt).join(', ')}`:null;
   if(b!==o.block){o.block=b;dirty=true}return!P}
 function finishHarvest(id,e){
@@ -591,8 +617,9 @@ function cropOpt(id,k,o){const cr=CROPS[k],c=BYID[id];const y=cr.y*c.ha*c.q*soil
   return`<button class="opt${o.crop===k?' cur':''}" data-pick="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${c.ha*(cr.est||1)} min${cr.perm?' puis récolte toutes les '+c.ha+' min':''}<br>Rendement ici : <b class="${yp>=100?'up':yp<90?'dn':''}">${yp} %</b><br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences : ${fmt(have)} ha ✓</span>`:`<span class="dn">Semences : ${fmt(have)} / ${c.ha} ha</span>`}</button>`}
 function openPlan(id,kind,crop){const o=S.own[id];const fert=kind==='sow'?o.fert!==false:false;pend={id,kind,crop,fert,plan:autoPlan(jobOf(crop,kind,fert).roles,now(),(o.plan||{})[kind])};renderSheet()}
 function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[id],cr=CROPS[crop],t=now();
-  const{ops,roles}=jobOf(crop,kind,fert);const P=problems(id,kind,crop,fert,plan,t);
+  const{ops,roles}=jobOf(crop,kind,fert,plan.meth);const P=problems(id,kind,crop,fert,plan,t);
   let h=`<div class="plan"><h3>${kind==='sow'?'Semis':'Récolte'} : ${cr.e} ${cr.n} sur ${p.ha} ha</h3><div class="sub">${ops.map(op=>OPS[op].n).join(' → ')}</div>`;
+  if(kind==='harv'&&meths(crop).length>1)h+=`<div class="sub" style="margin-top:6px"><b>Méthode</b></div><div class="chips wrap">${meths(crop).map(m=>`<button data-meth="${m}" class="${ops[0]===m?'on':''}">${OPS[m].n}</button>`).join('')}</div>`;
   if(kind==='sow'){const have=S.seeds[crop]||0,miss=p.ha-have;
     h+=`<div class="need ${miss>0?'ko':'ok'}">${miss>0?'✗':'✓'} Semences : ${fmt(have)} / ${p.ha} ha${miss>0?` <button class="big sm acc" data-qbuy="seed" data-n="${miss}" ${S.money<miss*cr.seed?'disabled':''}>Acheter ${fmt(miss)} ha · ${eur(miss*cr.seed)}</button>`:''}</div>`;
     h+=`<label class="tog"><input type="checkbox" id="pfert" ${fert?'checked':''}> Engrais : +25 % de récolte (${fmt1(p.ha*ENGRAIS.dose)} t)</label>`;
@@ -612,7 +639,7 @@ function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[i
   return h}
 function bldOpt(b){const B=BUILD[b];const io=B.in?Object.entries(B.in).map(([k,v])=>`${v} t ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + '):'';const out=B.out?Object.entries(B.out).map(([k,v])=>`${v} t ${PRODUCTS[k].n.toLowerCase()}`).join(', '):B.cash?`${eur(B.cash)} d'électricité`:'';
   return`<button class="opt${S.money<B.c?' dim':''}" data-build="${b}"><strong>${B.e} ${B.n}</strong>${eur(B.c)}<br>${io?io+' → ':''}${out?out+' /min':esc(B.d)}</button>`}
-function machSpec(d){const r=[];if(d.hp)r.push(d.hp+' ch');if(d.self)r.push('automoteur');else if(d.att)r.push('se monte sur moissonneuse');else if(d.req)r.push('tracteur ≥ '+d.req+' ch');if(d.cap)r.push(fmt1(d.cap)+' ha/min');if(d.roles)r.push(d.roles.map(x=>ROLE_N[x]).join(' / '));return r.join(' · ')}
+function machSpec(d){const r=[];if(d.hp)r.push(d.hp+' ch');if(d.self)r.push('automoteur');else if(d.att)r.push('se monte sur '+(d.att==='ensileuse'?'ensileuse':'moissonneuse'));else if(d.req)r.push('tracteur ≥ '+d.req+' ch');if(d.cap)r.push(fmt1(d.cap)+' ha/min');if(d.roles)r.push(d.roles.map(x=>ROLE_N[x]).join(' / '));return r.join(' · ')}
 function renderSheet(){
   if(tab==='carte'&&!sel){sheet.classList.add('hide');return}
   sheet.classList.remove('hide');const t=now();let h='<div class="grab"></div><button class="x" id="close" aria-label="Fermer">✕</button>';
@@ -631,7 +658,7 @@ function renderSheet(){
         h+=`<div class="row" style="margin-top:14px"><button class="big red" data-confirm="demolish">Démolir (+${eur(B.c*.4)})</button></div>`}
       else{
         if(pend&&pend.id===sel&&((pend.kind==='harv'&&o.st!=='ready')||(pend.kind==='sow'&&!['empty','grow'].includes(o.st))))pend=null;
-        if(o.st==='ready'&&!(pend&&pend.id===sel))pend={id:sel,kind:'harv',crop:o.crop,fert:false,plan:autoPlan(jobOf(o.crop,'harv',false).roles,t,(o.plan||{}).harv)};
+        if(o.st==='ready'&&!(pend&&pend.id===sel)){const m=bestMeth(o);pend={id:sel,kind:'harv',crop:o.crop,fert:false,plan:{...autoPlan(jobOf(o.crop,'harv',false,m).roles,t,(o.plan||{}).harv),meth:m}}}
         if(o.crop){const cr=CROPS[o.crop];
           if(o.st==='sowing')h+=timer(o.start,o.until,'🚜 Semis en cours');
           else if(o.st==='grow')h+=timer(o.start,o.until,cr.perm&&o.ylast?'🌱 Repousse':'🌱 Pousse')+(o.fertOk?'<div class="sub">Engrais épandu : +25 %</div>':'');
@@ -673,7 +700,7 @@ function renderSheet(){
       else if(!usable(m))st=`<span class="dn">il faut un tracteur ≥ ${d.req} ch</span>`;
       else st='disponible';
       return`<div class="prod"><div><b>${d.hp?'🚜':'⚙️'} ${esc(d.n)}</b><div class="sub">${machSpec(d)}</div><div class="sub">${st}</div></div><div><button class="big ghost sm" data-msell="${m.uid}">Vendre ${eur(machVal(m))}</button></div></div>`}).join(''):'<div class="sub">Aucun matériel.</div>');
-    h+=`<h3>Concession</h3><div class="chips">${Object.entries(MCAT).map(([k,n])=>`<button data-mcat="${k}" class="${k===mcat?'on':''}">${n}</button>`).join('')}</div>`;
+    h+=`<h3>Concession</h3><div class="chips wrap">${Object.entries(MCAT).map(([k,n])=>`<button data-mcat="${k}" class="${k===mcat?'on':''}">${n}</button>`).join('')}</div>`;
     h+=Object.entries(MACH).filter(([k,d])=>d.cat===mcat).map(([k,d])=>{const n=S.mach.filter(m=>m.k===k).length;return`<div class="prod"><div><b>${d.hp?'🚜':'⚙️'} ${esc(d.n)}${n?` <span class="sub">(×${n})</span>`:''}</b><div class="sub">${machSpec(d)}</div></div><div><button class="big sm${S.money<d.c?'':' acc'}" data-mbuy="${k}" ${S.money<d.c?'disabled':''}>${eur(d.c)}</button></div></div>`}).join('');
   }
   else if(tab==='ferme'){const ids=owned();const stockV=Object.keys(PRODUCTS).reduce((a,p)=>a+S.stock[p]*price(p),0);const bv=ids.reduce((a,i)=>a+(S.own[i].b?BUILD[S.own[i].b].c*.6:0),0);const mv=S.mach.reduce((a,m)=>a+machVal(m),0);const av=Object.keys(ANIMALS).reduce((a,k)=>a+S.anim[k]*ANIMALS[k].c*.7,0);
@@ -698,7 +725,7 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(t.id==='close'){if(tab==='carte'){sel=null;paintCells();renderSheet()}else setTab('carte');return}
   if(t.id==='buy')return buyLand(sel);
   if(t.id==='auto'){const o=S.own[sel];o.auto=t.checked;if(!t.checked)o.block=null;save();return}
-  if(t.id==='pfert'&&pend){pend.fert=t.checked;S.own[pend.id].fert=t.checked;pend.plan=autoPlan(jobOf(pend.crop,pend.kind,pend.fert).roles,now(),pend.plan);renderSheet();return}
+  if(t.id==='pfert'&&pend){pend.fert=t.checked;S.own[pend.id].fert=t.checked;pend.plan={...autoPlan(jobOf(pend.crop,pend.kind,pend.fert,pend.plan.meth).roles,now(),pend.plan),meth:pend.plan.meth};renderSheet();return}
   if(t.id==='pcancel'){pend=null;renderSheet();return}
   if(t.id==='go'&&pend){const{id,kind,crop,fert,plan}=pend;const P=launch(id,kind,crop,fert,plan,now());if(P){toast('Il manque : '+P[0].txt);return}
     toast(kind==='sow'?`${CROPS[crop].e} Semis lancé !`:'🚜 Récolte lancée !');addLog(`${kind==='sow'?'Semis':'Récolte'} : ${CROPS[crop].n} (${BYID[id].ha} ha)`);pend=null;save();render();return}
@@ -710,6 +737,7 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   const d=t.dataset;
   if(d.pick){const o=S.own[sel];if(o.st==='grow'&&!d.ok){d.ok=1;t.querySelector('strong').textContent='Retourner la culture actuelle ?';return}return openPlan(sel,'sow',d.pick)}
   if(d.pt&&pend){pend.plan.tools[d.pt]=+d.u;const req=needHp(pend.plan.tools);const tr=mById(pend.plan.tr);if(req&&(!tr||MACH[tr.k].hp<req))pend.plan.tr=autoPlan([],now(),{}).tr||((tractors().filter(m=>MACH[m.k].hp>=req&&(m.busy||0)<=now()).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0])||{}).uid||null;renderSheet();return}
+  if(d.meth&&pend){pend.plan={...autoPlan(jobOf(pend.crop,'harv',false,d.meth).roles,now(),pend.plan),meth:d.meth};renderSheet();return}
   if(d.ptr&&pend){pend.plan.tr=+d.ptr;renderSheet();return}
   if(d.qbuy){shop(d.qbuy,pend&&pend.crop,+d.n);return}
   if(d.gomach){mcat=d.gomach;setTab('materiel');return}
