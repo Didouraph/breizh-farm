@@ -28,7 +28,8 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #money{font-size:17px}#money.neg{color:#ff8a78}
 #ticker{background:#0b1a21;color:#cfe3e8;font-size:13px;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mapwrap{position:relative;flex:1;background:radial-gradient(120% 90% at 50% 40%,var(--sea),var(--sea2));overflow:hidden}
-#map{width:100%;height:100%;touch-action:none;display:block}
+#map{width:100%;height:100%;touch-action:none;display:block;transform-origin:0 0;will-change:transform}
+#mapwrap{contain:strict}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .zoom button,#view{background:var(--card);color:var(--ink);width:44px;height:44px;border-radius:12px;font-size:22px;font-weight:800;box-shadow:0 2px 8px #0003}
 #view{position:absolute;left:10px;top:10px;width:auto;padding:0 12px;font-size:14px}
@@ -309,6 +310,12 @@ for(let i=0;i<120000&&SEEDS.length<1800;i++){const x=RND()*W,y=RND()*H;if(!insid
 function clipHalf(poly,ax,ay,bx,by){const mx=(ax+bx)/2,my=(ay+by)/2,nx=bx-ax,ny=by-ay,out=[];
   for(let i=0;i<poly.length;i++){const P=poly[i],Q=poly[(i+1)%poly.length];const dp=(P[0]-mx)*nx+(P[1]-my)*ny,dq=(Q[0]-mx)*nx+(Q[1]-my)*ny;
     if(dp<=0)out.push(P);if((dp<=0)!==(dq<=0)){const k=dp/(dp-dq);out.push([P[0]+(Q[0]-P[0])*k,P[1]+(Q[1]-P[1])*k])}}return out}
+function shClip(subj,clip){let a=0;for(let i=0;i<clip.length;i++){const[p,q]=clip[i],[r,t]=clip[(i+1)%clip.length];a+=p*t-r*q}const ccw=a>0;let out=subj;
+  for(let i=0;i<clip.length&&out.length;i++){const A=clip[i],B=clip[(i+1)%clip.length],inp=out;out=[];
+    const ins=P=>{const c=(B[0]-A[0])*(P[1]-A[1])-(B[1]-A[1])*(P[0]-A[0]);return ccw?c>=0:c<=0};
+    for(let j=0;j<inp.length;j++){const P=inp[j],Q=inp[(j+1)%inp.length],pi=ins(P),qi=ins(Q);if(pi)out.push(P);
+      if(pi!==qi){const x1=P[0],y1=P[1],x2=Q[0],y2=Q[1],x3=A[0],y3=A[1],x4=B[0],y4=B[1],den=(x1-x2)*(y3-y4)-(y1-y2)*(x3-x4);const k=((x1-x3)*(y3-y4)-(y1-y3)*(x3-x4))/den;out.push([x1+k*(x2-x1),y1+k*(y2-y1)])}}}
+  return out}
 function inPoly(poly,x,y){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
 const CITYSEED={};CITIES.forEach(c=>{let b=null,bd=1e9;for(const s of SEEDS){const d=Math.hypot(s.x-c.x,s.y-c.y);if(d<bd){bd=d;b=s}}CITYSEED[b.i]=c});
 const PARCELS=[],BYID={};
@@ -319,10 +326,11 @@ for(const s of SEEDS){
   nb.sort((p,q)=>Math.hypot(p.x-s.x,p.y-s.y)-Math.hypot(q.x-s.x,q.y-s.y));
   for(const p of nb){poly=clipHalf(poly,s.x,s.y,p.x,p.y);if(poly.length<3)break}
   if(poly.length<3)continue;
+  if(!poly.every(p=>inside(p[0],p[1])))poly=shClip(POLY,poly);
+  if(poly.length<3)continue;
   let area=0;for(let i=0;i<poly.length;i++){const[a,b]=poly[i],[c,d]=poly[(i+1)%poly.length];area+=a*d-c*b}area=Math.abs(area)/2;
-  const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);let tin=0,tl=0;
-  for(let a=0;a<7;a++)for(let b=0;b<7;b++){const x=x0+(a+.5)/7*(x1-x0),y=y0+(b+.5)/7*(y1-y0);if(inPoly(poly,x,y)){tin++;if(inside(x,y))tl++}}
-  const frac=tin?tl/tin:1,cx=s.x,cy=s.y,lon=cx/66.9-5.2,lat=48.95-cy/100;
+  if(area<1.5)continue;
+  const frac=1,cx=s.x,cy=s.y,lon=cx/66.9-5.2,lat=48.95-cy/100;
   let q=1+.1*Math.sin(cx/13+1.3)*Math.cos(cy/11+.4)+.06*Math.sin((cx+cy)/7)+.08*(hash(s.i,7)-.5);
   q-=.14*Math.exp(-(((lon+3.85)/.35)**2+((lat-48.38)/.12)**2));
   let dept=0,bd=1e9;DEPTS.forEach((d,i)=>{const dd=(d.x-cx)**2+(d.y-cy)**2;if(dd<bd){bd=dd;dept=i}});
@@ -482,9 +490,9 @@ function buildMap(){
   let h=`<defs><pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="1.2" fill="#9b7653"/><line x1="0" y1="0" x2="0" y2="1.2" stroke="#7d5a3c" stroke-width=".6"/></pattern></defs>`;
   h+=`<ellipse cx="${PX(-3.18)}" cy="${PY(47.34)}" rx="7" ry="3" fill="#cfe2b0" transform="rotate(-25 ${PX(-3.18)} ${PY(47.34)})"/><ellipse cx="${PX(-3.46)}" cy="${PY(47.64)}" rx="2.6" ry="1.2" fill="#cfe2b0"/><ellipse cx="${PX(-5.09)}" cy="${PY(48.46)}" rx="3" ry="1.8" fill="#cfe2b0"/><ellipse cx="${PX(-4.87)}" cy="${PY(48.04)}" rx="1.4" ry=".7" fill="#cfe2b0"/><ellipse cx="${PX(-3.08)}" cy="${PY(48.85)}" rx="1.4" ry=".9" fill="#cfe2b0"/>`;
   const lp=POLY.map(p=>p.join(',')).join(' ');
-  h+=`<clipPath id="land"><polygon points="${lp}"/></clipPath><polygon points="${lp}" fill="#bcd39c" stroke="#f7f3e6" stroke-width="1.2" stroke-linejoin="round"/>`;
-  h+=`<g id="cells" clip-path="url(#land)">`+PARCELS.map(c=>`<path id="c${c.id}" data-id="${c.id}" d="${c.d}" stroke="#ffffff" stroke-opacity=".8" stroke-width=".3" stroke-linejoin="round"/>`).join('')+`</g>`;
-  h+=`<g id="own" pointer-events="none" clip-path="url(#land)"></g><g id="ownlab" pointer-events="none"></g>`;
+  h+=`<polygon points="${lp}" fill="#bcd39c" stroke="#f7f3e6" stroke-width="1.2" stroke-linejoin="round"/>`;
+  h+=`<g id="cells">`+PARCELS.map(c=>`<path id="c${c.id}" data-id="${c.id}" d="${c.d}" stroke="#ffffff" stroke-opacity=".8" stroke-width=".3"/>`).join('')+`</g>`;
+  h+=`<g id="own" pointer-events="none"></g><g id="ownlab" pointer-events="none"></g>`;
   h+=`<g pointer-events="none" font-weight="800" fill="#10242e" fill-opacity=".28" text-anchor="middle">`+DEPTS.map(d=>`<text x="${PX(d.lab[0])}" y="${PY(d.lab[1])}" font-size="6">${esc(d.n.toUpperCase())}</text>`).join('')+`</g>`;
   h+=`<g pointer-events="none" font-weight="800">`+CITIES.map(c=>`<circle cx="${c.x}" cy="${c.y}" r="1.4" fill="#10242e" stroke="#fff" stroke-width=".5"/><text x="${c.x+2}" y="${c.y-1.6}" font-size="3.4" fill="#10242e" stroke="#fff" stroke-width=".7" paint-order="stroke">${esc(c.n)}</text>`).join('')+`</g>`;
   h+=`<path id="selr" d="M-99,-99" fill="none" stroke="#e5533d" stroke-width=".9" stroke-linejoin="round" pointer-events="none"/>`;
@@ -492,11 +500,14 @@ function buildMap(){
 }
 const ramp=(t,a,b)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,t)))).join(',')})`;
 let lastMode=-1;
+let baseMode=-1,ownKey='';
 function paintCells(){
   const t=now();
-  for(const c of PARCELS){const r=document.getElementById('c'+c.id);let f;
+  if(baseMode!==viewMode){baseMode=viewMode;for(const c of PARCELS){const r=document.getElementById('c'+c.id);let f;
     if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===2)f=ramp((c.pha-3800)/3600,[245,236,200],[190,80,60]);else f=ramp((c.ha-4)/50,[235,240,210],[60,120,80]);
-    if(S.own[c.id])f='#ffffff';r.setAttribute('fill',f)}
+    r.setAttribute('fill',f)}}
+  const key=sel+'|'+owned().map(id=>{const o=S.own[id];return id+o.st+o.crop+o.b+(o.block?1:0)+(o.st==='grow'?Math.round(Math.min(1,(t-o.start)/(o.until-o.start))*8):'')}).join(',');
+  if(key===ownKey)return;ownKey=key;
   let h='',lab='';
   for(const id of owned()){const c=BYID[id],o=S.own[id];let f='url(#hatch)',e='',op=1,badge='';
     if(o.b){f='#5e6470';e=BUILD[o.b].e}
@@ -522,15 +533,20 @@ function setVB(){const r=svg.getBoundingClientRect();const ar=r.width/r.height||
   svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`)}
 function fit(){const r=svg.getBoundingClientRect();const ar=r.width/r.height||1;if(W/H>ar){vb.w=W+6;vb.h=vb.w/ar}else{vb.h=H+6;vb.w=vb.h*ar}vb.x=W/2-vb.w/2;vb.y=H/2-vb.h/2;setVB()}
 function zoomAt(k,px,py){const r=svg.getBoundingClientRect();const ux=vb.x+(px-r.left)/r.width*vb.w,uy=vb.y+(py-r.top)/r.height*vb.h;vb.w*=k;vb.h*=k;vb.x=ux-(px-r.left)/r.width*vb.w;vb.y=uy-(py-r.top)/r.height*vb.h;setVB()}
-const ptrs=new Map();let drag=null;
+const ptrs=new Map();let drag=null,gx=0,gy=0,gs=1,wheelT=null;
+const wrap=$('#mapwrap');
+function applyT(){svg.style.transform=(gx||gy||gs!==1)?`translate3d(${gx}px,${gy}px,0) scale(${gs})`:''}
+function gZoom(k,px,py){const r=wrap.getBoundingClientRect();px-=r.left;py-=r.top;const ns=Math.max(.25,Math.min(8,gs*k));k=ns/gs;gx=px-(px-gx)*k;gy=py-(py-gy)*k;gs=ns;applyT()}
+function commit(){if(gx===0&&gy===0&&gs===1)return;const r=wrap.getBoundingClientRect();
+  vb.x+=(-gx/gs)/r.width*vb.w;vb.y+=(-gy/gs)/r.height*vb.h;vb.w/=gs;vb.h/=gs;gx=gy=0;gs=1;setVB();applyT()}
 svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===1)drag={x:e.clientX,y:e.clientY,moved:false,target:e.target};else if(drag)drag.moved=true;if(ptrs.size===2&&drag){const[a,b]=[...ptrs.values()];drag.pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
 svg.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!drag)return;const prev=ptrs.get(e.pointerId);const r=svg.getBoundingClientRect();
-  if(ptrs.size===1){const dx=e.clientX-prev.x,dy=e.clientY-prev.y;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true;if(drag.moved){vb.x-=dx/r.width*vb.w;vb.y-=dy/r.height*vb.h;setVB()}}
+  if(ptrs.size===1){const dx=e.clientX-prev.x,dy=e.clientY-prev.y;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true;if(drag.moved){gx+=dx;gy+=dy;applyT()}}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(drag.pinch)zoomAt(drag.pinch/d,(a.x+b.x)/2,(a.y+b.y)/2);drag.pinch=d}});
-const pup=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size===0&&drag){if(!drag.moved){const id=drag.target&&drag.target.dataset&&drag.target.dataset.id;if(id)select(id)}drag=null}};
+  if(ptrs.size===2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(drag.pinch)gZoom(d/drag.pinch,(a.x+b.x)/2,(a.y+b.y)/2);drag.pinch=d}});
+const pup=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size===0&&drag){commit();if(!drag.moved){const id=drag.target&&drag.target.dataset&&drag.target.dataset.id;if(id)select(id)}drag=null}};
 svg.addEventListener('pointerup',pup);svg.addEventListener('pointercancel',pup);
-svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:.87,e.clientX,e.clientY)},{passive:false});
+svg.addEventListener('wheel',e=>{e.preventDefault();gZoom(e.deltaY>0?.87:1.15,e.clientX,e.clientY);clearTimeout(wheelT);wheelT=setTimeout(commit,180)},{passive:false});
 const zc=k=>{const r=svg.getBoundingClientRect();zoomAt(k,r.left+r.width/2,r.top+r.height/2)};
 $('#zin').onclick=()=>zc(.7);$('#zout').onclick=()=>zc(1.4);$('#zfit').onclick=fit;
 $('#view').onclick=()=>{viewMode=(viewMode+1)%VIEWS.length;$('#view').textContent='Vue : '+VIEWS[viewMode];paintCells()};
@@ -698,7 +714,7 @@ function ticker(){const t=now();const w=wxAt(t);const f=fields().map(id=>S.own[i
 // boucle temps réel
 let n=0;
 let busyKey='';
-setInterval(()=>{advance(now());n++;const bk=S.mach.map(m=>(m.busy||0)>now()?1:0).join('');if(bk!==busyKey){busyKey=bk;dirty=true}header();tickUI();if(n%3===0)ticker();if(dirty)render();else if(n%5===0)paintCells();if(n%5===0)save()},1000);
+setInterval(()=>{advance(now());n++;const bk=S.mach.map(m=>(m.busy||0)>now()?1:0).join('');if(bk!==busyKey){busyKey=bk;dirty=true}header();tickUI();if(n%3===0)ticker();if(dirty)render();else if(!ptrs.size)paintCells();if(n%5===0)save()},1000);
 $('#introGo').onclick=()=>{$('#intro').hidden=true;save()};
 $('#awayGo').onclick=()=>{$('#away').hidden=true};
 
