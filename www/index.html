@@ -76,6 +76,12 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .chart{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:1px solid var(--line)}
 .chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
 .chart i{display:block;border-radius:3px 3px 0 0}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chips button:disabled{opacity:.45}
+.need{font-size:14px;padding:5px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.need.ko{color:var(--red)}.need.ok{color:var(--ok)}
+.plan{border:2px solid var(--acc);border-radius:14px;padding:2px 12px 12px;margin-top:12px}
+.blk{color:var(--red);font-size:14px;font-weight:700;margin:6px 0}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;padding:6px 0}
 .tog input{width:22px;height:22px;accent-color:var(--ok);flex:none}
 textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--paper);padding:8px}
@@ -112,9 +118,9 @@ textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);
   <h2>Breizh Farm Manager</h2>
   <div class="sub">Ta ferme en temps réel, de Brest à Rennes.</div>
   <ul>
-    <li><b>Achète des champs</b> de 7 à 55 ha sur la carte. Chaque hectare met <b>1 minute</b> à pousser : un champ de 20 ha pousse en 20 min.</li>
-    <li><b>Achète semences et engrais</b> au magasin (l'engrais donne +25 % de récolte).</li>
-    <li><b>Tracteurs et outils</b> : avec ton matériel, les chantiers sont rapides et peu chers. Sinon l'ETA vient, mais plus lentement et plus cher.</li>
+    <li><b>Achète des champs</b> de toutes formes et tailles sur la carte. Chaque hectare met <b>1 minute</b> à pousser : un champ de 20 ha pousse en 20 min.</li>
+    <li><b>Achète semences et engrais</b> au magasin : rien n'est acheté à ta place (l'engrais donne +25 % de récolte).</li>
+    <li><b>Tracteurs et outils</b> : pour semer ou récolter, tu choisis ton tracteur et tes outils. S'il manque quelque chose, le jeu te dit quoi.</li>
     <li><b>Animaux</b> : vaches, truies, poules, brebis, dans leurs bâtiments.</li>
     <li><b>Usines</b> : usine d'aliments, beurrerie, moulin à blé noir, cidrerie, méthaniseur…</li>
     <li>Tout continue <b>même appli fermée</b>. Reviens plus tard récolter tes gains !</li>
@@ -151,7 +157,7 @@ const PRODUCTS={
 };
 const CATS={grain:{n:'Céréales & graines',base:300},ens:{n:'Ensilage',base:0},gen:{n:'Hangar (légumes, fruits, produits animaux)',base:300}};
 const ENGRAIS={p:520,dose:.3};
-// chantiers : prix ETA €/ha ; avec ton matériel = 20 %
+// chantiers : coût de référence €/ha ; carburant et usure = 20 % de ce coût
 const OPS={
  prep:{n:'Travail du sol',roles:['sol'],eta:70},
  semis:{n:'Semis',roles:['semoir'],eta:45},
@@ -213,6 +219,7 @@ const MACH={
  t180:{n:'Tracteur 180 ch',cat:'trac',hp:180,c:185000},
  t240:{n:'Tracteur 240 ch',cat:'trac',hp:240,c:260000},
  t340:{n:'Tracteur articulé 340 ch',cat:'trac',hp:340,c:390000},
+ charrue2:{n:'Charrue 2 corps',cat:'sol',roles:['sol'],req:50,cap:.9,c:9000},
  charrue3:{n:'Charrue 3 corps',cat:'sol',roles:['sol'],req:90,cap:1.5,c:18000},
  charrue6:{n:'Charrue 6 corps',cat:'sol',roles:['sol'],req:180,cap:3.5,c:45000},
  dech:{n:'Déchaumeur à disques 4 m',cat:'sol',roles:['sol'],req:130,cap:4.5,c:35000},
@@ -227,8 +234,10 @@ const MACH={
  epand:{n:"Épandeur d'engrais 24 m",cat:'soin',roles:['epandeur'],req:90,cap:10,c:16000},
  pulveT:{n:'Pulvérisateur traîné 24 m',cat:'soin',roles:['epandeur'],req:130,cap:8,c:55000},
  pulveA:{n:'Pulvérisateur automoteur 36 m',cat:'soin',roles:['epandeur'],self:1,cap:18,c:240000},
+ moissO:{n:"Moissonneuse-batteuse d'occasion",cat:'recolte',roles:['moissonneuse'],self:1,cap:1.5,c:120000},
  moissS:{n:'Moissonneuse-batteuse à secoueurs',cat:'recolte',roles:['moissonneuse'],self:1,cap:3,c:290000},
  moissR:{n:'Moissonneuse-batteuse à rotor',cat:'recolte',roles:['moissonneuse'],self:1,cap:7.5,c:560000},
+ coupe4:{n:'Coupe à céréales 4,5 m',cat:'recolte',roles:['coupe'],att:1,cap:2,c:18000},
  coupe6:{n:'Coupe à céréales 6 m',cat:'recolte',roles:['coupe'],att:1,cap:3.8,c:35000},
  coupe9:{n:'Coupe à céréales 9 m',cat:'recolte',roles:['coupe'],att:1,cap:7.5,c:62000},
  cueil6:{n:'Cueilleur à maïs 6 rangs',cat:'recolte',roles:['cueilleur'],att:1,cap:3.5,c:55000},
@@ -244,6 +253,7 @@ const MACH={
  andain:{n:'Andaineur 2 rotors',cat:'fourrage',roles:['andaineur'],req:90,cap:5.5,c:19000},
  autoch:{n:'Autochargeuse 40 m³',cat:'fourrage',roles:['collecte'],req:130,cap:2.5,c:78000},
  presse:{n:'Presse-enrubanneuse',cat:'fourrage',roles:['collecte'],req:130,cap:2.2,c:98000},
+ benne10:{n:'Benne 10 t',cat:'transport',roles:['benne'],req:90,cap:2.5,c:12000},
  benne14:{n:'Benne 14 t',cat:'transport',roles:['benne'],req:130,cap:3.8,c:22000},
  benne24:{n:'Benne 24 t',cat:'transport',roles:['benne'],req:180,cap:8,c:42000},
  melang:{n:'Mélangeuse-distributrice 14 m³',cat:'elevage',roles:['melangeuse'],req:90,c:42000},
@@ -285,42 +295,54 @@ function bestCity(p){let b=null,bv=0;CITIES.forEach(c=>{const v=price(p,c.id);if
 const COAST=[[-1.51,48.62],[-1.07,48.52],[-1.02,48.3],[-1.0,48.05],[-1.1,47.9],[-1.4,47.78],[-1.75,47.7],[-2.05,47.63],[-2.3,47.52],[-2.48,47.48],[-2.62,47.52],[-2.85,47.51],[-2.93,47.56],[-3.1,47.57],[-3.12,47.47],[-3.17,47.5],[-3.2,47.62],[-3.37,47.70],[-3.5,47.72],[-3.65,47.77],[-3.85,47.80],[-3.95,47.86],[-4.1,47.86],[-4.2,47.82],[-4.37,47.80],[-4.45,47.95],[-4.55,48.01],[-4.73,48.04],[-4.55,48.06],[-4.33,48.09],[-4.4,48.14],[-4.55,48.17],[-4.5,48.22],[-4.62,48.25],[-4.62,48.30],[-4.5,48.30],[-4.35,48.28],[-4.2,48.29],[-4.3,48.33],[-4.45,48.37],[-4.6,48.34],[-4.77,48.33],[-4.79,48.42],[-4.77,48.52],[-4.6,48.6],[-4.33,48.67],[-4.0,48.72],[-3.85,48.67],[-3.7,48.7],[-3.55,48.77],[-3.45,48.83],[-3.2,48.85],[-3.05,48.8],[-2.9,48.68],[-2.75,48.55],[-2.6,48.58],[-2.32,48.68],[-2.1,48.64],[-2.03,48.67],[-1.85,48.7],[-1.85,48.62]];
 const PX=lon=>(lon+5.2)*66.9, PY=lat=>(48.95-lat)*100;
 const POLY=COAST.map(([a,b])=>[PX(a),PY(b)]);
-const W=290,H=175,CELL=5;
+const W=290,H=175;
 function inside(x,y){let c=false;for(let i=0,j=POLY.length-1;i<POLY.length;j=i++){const[xi,yi]=POLY[i],[xj,yj]=POLY[j];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
 CITIES.forEach(c=>{c.x=PX(c.lon);c.y=PY(c.lat)});
 DEPTS.forEach(d=>{d.x=PX(d.lon);d.y=PY(d.lat)});
-const G={};
-for(let gy=0;gy*CELL<H;gy++)for(let gx=0;gx*CELL<W;gx++){
-  const x=gx*CELL,y=gy*CELL,cx=x+CELL/2,cy=y+CELL/2;if(!inside(cx,cy))continue;
-  const lon=cx/66.9-5.2,lat=48.95-cy/100;
-  let q=1+.1*Math.sin(cx/13+1.3)*Math.cos(cy/11+.4)+.06*Math.sin((cx+cy)/7)+.08*(hash(gx,gy)-.5);
-  q-=.14*Math.exp(-(((lon+3.85)/.35)**2+((lat-48.38)/.12)**2));
-  G[gx+','+gy]={q,urban:CITIES.some(c=>c.x>=x&&c.x<x+CELL&&c.y>=y&&c.y<y+CELL),used:false};
-}
+// --- champs de formes irrégulières : chaque champ est la zone la plus proche d'un point tiré au hasard ---
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const RND=rng(29061975),SEEDS=[],GH={},GS=4;
+const radAt=(x,y)=>2.9+3*(.5+.5*Math.sin(x/21+1.1)*Math.cos(y/16-.6))+(x>205?.9:0);
+for(let i=0;i<120000&&SEEDS.length<1800;i++){const x=RND()*W,y=RND()*H;if(!inside(x,y))continue;const r=radAt(x,y)*(.85+RND()*.35);const gx=Math.floor(x/GS),gy=Math.floor(y/GS);let ok=true;
+  for(let a=-3;a<=3&&ok;a++)for(let b=-3;b<=3&&ok;b++){const L=GH[(gx+a)+','+(gy+b)];if(L)for(const p of L)if(Math.hypot(p.x-x,p.y-y)<Math.max(r,p.r)){ok=false;break}}
+  if(ok){const p={x,y,r,i:SEEDS.length};SEEDS.push(p);(GH[gx+','+gy]=GH[gx+','+gy]||[]).push(p)}}
+function clipHalf(poly,ax,ay,bx,by){const mx=(ax+bx)/2,my=(ay+by)/2,nx=bx-ax,ny=by-ay,out=[];
+  for(let i=0;i<poly.length;i++){const P=poly[i],Q=poly[(i+1)%poly.length];const dp=(P[0]-mx)*nx+(P[1]-my)*ny,dq=(Q[0]-mx)*nx+(Q[1]-my)*ny;
+    if(dp<=0)out.push(P);if((dp<=0)!==(dq<=0)){const k=dp/(dp-dq);out.push([P[0]+(Q[0]-P[0])*k,P[1]+(Q[1]-P[1])*k])}}return out}
+function inPoly(poly,x,y){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+const CITYSEED={};CITIES.forEach(c=>{let b=null,bd=1e9;for(const s of SEEDS){const d=Math.hypot(s.x-c.x,s.y-c.y);if(d<bd){bd=d;b=s}}CITYSEED[b.i]=c});
 const PARCELS=[],BYID={};
-const SHAPES=[[[2,2],[2,1],[1,2],[1,1]],[[2,1],[1,2],[1,1]],[[1,2],[2,1],[1,1]],[[1,1]]];
-for(let gy=0;gy*CELL<H;gy++)for(let gx=0;gx*CELL<W;gx++){
-  const g=G[gx+','+gy];if(!g||g.used)continue;let w=1,h=1;
-  if(!g.urban){const r=hash(gx,gy,7);for(const[sw,sh]of SHAPES[r<.22?0:r<.47?1:r<.72?2:3]){let ok=true;for(let i=0;i<sw&&ok;i++)for(let j=0;j<sh&&ok;j++){const c=G[(gx+i)+','+(gy+j)];if(!c||c.used||c.urban)ok=false}if(ok){w=sw;h=sh;break}}}
-  let q=0;for(let i=0;i<w;i++)for(let j=0;j<h;j++){const c=G[(gx+i)+','+(gy+j)];c.used=true;q+=c.q}q/=w*h;
-  const x=gx*CELL,y=gy*CELL,cx=x+w*CELL/2,cy=y+h*CELL/2;
+for(const s of SEEDS){
+  const E=12;let poly=[[s.x-E,s.y-E],[s.x+E,s.y-E],[s.x+E,s.y+E],[s.x-E,s.y+E]];
+  const gx=Math.floor(s.x/GS),gy=Math.floor(s.y/GS),nb=[];
+  for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){const L=GH[(gx+a)+','+(gy+b)];if(L)for(const p of L)if(p!==s)nb.push(p)}
+  nb.sort((p,q)=>Math.hypot(p.x-s.x,p.y-s.y)-Math.hypot(q.x-s.x,q.y-s.y));
+  for(const p of nb){poly=clipHalf(poly,s.x,s.y,p.x,p.y);if(poly.length<3)break}
+  if(poly.length<3)continue;
+  let area=0;for(let i=0;i<poly.length;i++){const[a,b]=poly[i],[c,d]=poly[(i+1)%poly.length];area+=a*d-c*b}area=Math.abs(area)/2;
+  const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);let tin=0,tl=0;
+  for(let a=0;a<7;a++)for(let b=0;b<7;b++){const x=x0+(a+.5)/7*(x1-x0),y=y0+(b+.5)/7*(y1-y0);if(inPoly(poly,x,y)){tin++;if(inside(x,y))tl++}}
+  const frac=tin?tl/tin:1,cx=s.x,cy=s.y,lon=cx/66.9-5.2,lat=48.95-cy/100;
+  let q=1+.1*Math.sin(cx/13+1.3)*Math.cos(cy/11+.4)+.06*Math.sin((cx+cy)/7)+.08*(hash(s.i,7)-.5);
+  q-=.14*Math.exp(-(((lon+3.85)/.35)**2+((lat-48.38)/.12)**2));
   let dept=0,bd=1e9;DEPTS.forEach((d,i)=>{const dd=(d.x-cx)**2+(d.y-cy)**2;if(dd<bd){bd=dd;dept=i}});
   let city=null,cd=1e9;CITIES.forEach(c=>{const dd=Math.hypot(c.x-cx,c.y-cy);if(dd<cd){cd=dd;city=c}});
   if(dept===3)q+=.04;q=Math.max(.75,Math.min(1.25,q));
-  const lon=cx/66.9-5.2,lat=48.95-cy/100;
-  const ha=Math.max(5,Math.round(w*h*(7+hash(gx,gy,3)*7)));
+  const ha=Math.max(4,Math.round(area*frac*.9));
   const pha=(3800+5000*(q-.8))*(cd<12?1.2:1);
-  const id='p'+gx+'-'+gy;
-  const p={id,x,y,w:w*CELL,h:h*CELL,cx,cy,dept,city,cd,urban:g.urban,q,leon:lon<-3.7&&lat>48.5,ha,pha,price:Math.round(ha*pha/500)*500};
+  const id='v'+s.i,urban=!!CITYSEED[s.i];if(urban)city=CITYSEED[s.i];
+  const p={id,poly,d:'M'+poly.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('L')+'Z',cx,cy,area:area*frac,dept,city,cd,urban,q,leon:lon<-3.7&&lat>48.5,ha,pha,price:Math.round(ha*pha/500)*500};
   PARCELS.push(p);BYID[id]=p;
 }
 
 // ================= ÉTAT =================
 let S;
-function fresh(){const t=now();return{v:3,ts:t,money:400000,debt:0,own:{},stock:{},seeds:{ble:20},engrais:5,anim:{},log:[],hist:[],autobuy:true,wait:true,mach:[{uid:1,k:'t90',t},{uid:2,k:'charrue3',t},{uid:3,k:'semoir3',t},{uid:4,k:'epand',t}],uid:5,last:{},ofl:{}}}
+function fresh(){const t=now();return{v:4,ts:t,money:500000,debt:0,own:{},stock:{},seeds:{ble:30},engrais:10,anim:{},log:[],hist:[],autobuy:false,mach:[{uid:1,k:'t90',t},{uid:2,k:'charrue3',t},{uid:3,k:'semoir3',t},{uid:4,k:'epand',t},{uid:5,k:'benne10',t}],uid:6,last:{},ofl:{}}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.own&&s.ts)return s}catch(e){}return null}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(const a in ANIMALS)if(S.anim[a]==null)S.anim[a]=0;S.seeds=S.seeds||{};S.mach=S.mach||[];S.last=S.last||{};S.ofl=S.ofl||{};for(const id in S.own)if(!BYID[id])delete S.own[id]}
+function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(const a in ANIMALS)if(S.anim[a]==null)S.anim[a]=0;S.seeds=S.seeds||{};S.mach=S.mach||[];S.last=S.last||{};S.ofl=S.ofl||{};let n=0,v=0;for(const id in S.own)if(!BYID[id]){const o=S.own[id];v+=100000+(o.b?BUILD[o.b].c:0);n++;delete S.own[id]}
+  if(n){S.money+=v;for(const m of S.mach){m.busy=0;m.job=null}addLog(`Les champs ont été redessinés : ${n} parcelle(s) et leurs bâtiments remboursés (${eur(v)}). Rachète tes champs sur la carte !`);migr=n}}
+let migr=0,dirty=true;
 S=load();const firstRun=!S;if(!S)S=fresh();norm();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save();else catchUp(true)});
 window.addEventListener('pagehide',save);window.addEventListener('beforeunload',save);
@@ -330,7 +352,6 @@ const fields=()=>owned().filter(id=>!S.own[id].b);
 const landValue=()=>owned().reduce((a,id)=>a+BYID[id].price,0);
 const totalHa=()=>owned().reduce((a,id)=>a+BYID[id].ha,0);
 const machVal=m=>MACH[m.k].c*Math.max(.35,1-(now()-(m.t||now()))/(14*24*60*MIN)*.5);
-let dirty=true;
 function addLog(txt,t=now()){S.log.unshift({t,txt});S.log=S.log.slice(0,80);dirty=true}
 function bucket(t){const b=Math.floor(t/(10*MIN));let h=S.hist[S.hist.length-1];if(!h||h.b!==b){h={b,rev:0,cost:0};S.hist.push(h);S.hist=S.hist.slice(-24)}return h}
 function spend(v,t=now()){S.money-=v;bucket(t).cost+=v}
@@ -344,58 +365,62 @@ const tractors=()=>S.mach.filter(m=>MACH[m.k].hp);
 const maxHp=()=>Math.max(0,...tractors().map(m=>MACH[m.k].hp));
 const usable=m=>{const d=MACH[m.k];return d.self||d.att||d.hp||maxHp()>=d.req};
 const hasRole=r=>S.mach.some(m=>(MACH[m.k].roles||[]).includes(r)&&usable(m));
-function ownsKit(roles){return roles.every(hasRole)}
-function findKit(roles,t,seq){const taken=new Set(),mine=new Set(),pick=[];
-  for(const r of roles){let ok=null;
-    const ms=S.mach.filter(m=>!taken.has(m.uid)&&(MACH[m.k].roles||[]).includes(r)&&(m.busy||0)<=t).sort((a,b)=>MACH[b.k].cap-MACH[a.k].cap);
-    for(const m of ms){const d=MACH[m.k];if(d.self||d.att){ok={m};break}
-      // un tracteur peut enchaîner plusieurs passages dans un même chantier de semis
-      const tr=tractors().filter(x=>(!taken.has(x.uid)||(seq&&mine.has(x.uid)))&&(x.busy||0)<=t&&MACH[x.k].hp>=d.req).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0];
-      if(tr){ok={m,tr};break}}
-    if(!ok)return null;taken.add(ok.m.uid);if(ok.tr){taken.add(ok.tr.uid);mine.add(ok.tr.uid)}pick.push(ok)}
-  return pick}
-function jobOps(o,kind){const cr=CROPS[o.crop];return kind==='sow'?['prep',cr.sop,o.fert&&'engrais'].filter(Boolean):[cr.hv]}
-function startJob(id,kind,t){
-  const o=S.own[id],p=BYID[id];const ops=jobOps(o,kind);
-  let extra=0;if(ops.includes('engrais')&&!hasRole('epandeur')){ops.splice(ops.indexOf('engrais'),1);extra=OPS.engrais.eta*p.ha}
-  const roles=ops.flatMap(op=>OPS[op].roles),eta=ops.reduce((a,op)=>a+OPS[op].eta,0);
-  const kit=findKit(roles,t,kind==='sow');
-  if(!kit&&S.wait&&ownsKit(roles)){o.wait=kind;return false}
-  let d,cost;
-  if(kit){const passes=kit.map(k=>p.ha/MACH[k.m.k].cap);d=(.5+(kind==='sow'?passes.reduce((a,b)=>a+b,0):Math.max(...passes)))*MIN;cost=eta*p.ha*.2;
-    kit.forEach(k=>{k.m.busy=t+d;k.m.job=id;if(k.tr){k.tr.busy=t+d;k.tr.job=id;k.m.tr=k.tr.uid}});o.by='own'}
-  else{d=(3+p.ha/1)*MIN;cost=eta*p.ha;o.by='eta'}
-  spend(cost+extra,t);o.wait=null;o.st=kind==='sow'?'sowing':'harv';o.start=t;o.until=t+d;dirty=true;return true}
-function startSow(id,t,manual){
-  const o=S.own[id],p=BYID[id],cr=CROPS[o.crop];
-  const need=p.ha,have=S.seeds[o.crop]||0;
-  if(have<need&&!S.autobuy&&!manual){o.wait='seed';return false}
-  const fertNeed=o.fert?p.ha*ENGRAIS.dose:0;
-  if(!startJob(id,'sow',t))return false;
-  if(have<need){spend((need-have)*cr.seed*1.1,t);S.seeds[o.crop]=0}else S.seeds[o.crop]=have-need;
-  o.fertOk=false;if(fertNeed){if(S.engrais>=fertNeed){S.engrais-=fertNeed;o.fertOk=true}else if(S.autobuy||manual){spend((fertNeed-S.engrais)*ENGRAIS.p*1.1,t);S.engrais=0;o.fertOk=true}}
-  return true}
+const mById=uid=>S.mach.find(m=>m.uid===uid);
+const towed=m=>{const d=MACH[m.k];return!d.self&&!d.att&&!d.hp};
+const roleCat=r=>(Object.values(MACH).find(d=>(d.roles||[]).includes(r))||{}).cat||'trac';
+const needMissing=b=>Object.keys(BUILD[b].need||{}).filter(r=>!hasRole(r));
+function jobOf(crop,kind,fert){const cr=CROPS[crop];const ops=kind==='sow'?['prep',cr.sop,fert&&'engrais'].filter(Boolean):[cr.hv];return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
+function needHp(tools){let r=0;for(const k in tools){const m=mById(tools[k]);if(m&&towed(m))r=Math.max(r,MACH[m.k].req)}return r}
+// propose le meilleur matériel libre, en reprenant le choix précédent quand c'est possible
+function autoPlan(roles,t,pref){pref=pref||{};const pt=pref.tools||{},tools={},taken=new Set();
+  for(const r of roles){const c=S.mach.filter(m=>(MACH[m.k].roles||[]).includes(r)&&!taken.has(m.uid));
+    const pick=c.find(m=>m.uid===pt[r]&&(m.busy||0)<=t)||c.filter(m=>(m.busy||0)<=t).sort((a,b)=>MACH[b.k].cap-MACH[a.k].cap)[0]||c.sort((a,b)=>(a.busy||0)-(b.busy||0))[0];
+    if(pick){tools[r]=pick.uid;taken.add(pick.uid)}}
+  const req=needHp(tools);let tr=null;
+  if(req){const c=tractors().filter(m=>MACH[m.k].hp>=req);const pick=c.find(m=>m.uid===pref.tr&&(m.busy||0)<=t)||c.filter(m=>(m.busy||0)<=t).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0]||c[0];tr=pick?pick.uid:null}
+  return{tools,tr}}
+function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=jobOf(crop,kind,fert);
+  for(const r of roles){const m=mById(plan.tools[r]);if(!m)P.push({txt:`${ROLE_N[r]} (à acheter)`});else if((m.busy||0)>t)P.push({txt:`${MACH[m.k].n} (occupé)`})}
+  const req=needHp(plan.tools);
+  if(req){const tr=mById(plan.tr);if(!tr)P.push({txt:maxHp()<req?`tracteur d'au moins ${req} ch (à acheter)`:'choisis un tracteur'});else if(MACH[tr.k].hp<req)P.push({txt:`tracteur d'au moins ${req} ch`});else if((tr.busy||0)>t)P.push({txt:`${MACH[tr.k].n} (occupé)`})}
+  if(kind==='sow'){const have=S.seeds[crop]||0;if(have<p.ha)P.push({txt:`${fmt(p.ha-have)} ha de semences de ${CROPS[crop].n.toLowerCase()}`});
+    if(fert){const ne=p.ha*ENGRAIS.dose;if(S.engrais<ne-1e-6)P.push({txt:`${fmt1(ne-S.engrais)} t d'engrais`})}}
+  return P}
+// au semis les outils passent l'un après l'autre ; à la récolte, les machines travaillent ensemble
+const jobDur=(kind,ms,ha)=>(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN;
+function launch(id,kind,crop,fert,plan,t){const o=S.own[id],p=BYID[id];
+  const P=problems(id,kind,crop,fert,plan,t);if(P.length)return P;
+  const{ops}=jobOf(crop,kind,fert);const ms=Object.values(plan.tools).map(mById);
+  const d=jobDur(kind,ms,p.ha);
+  spend(ops.reduce((a,op)=>a+OPS[op].eta*.2,0)*p.ha,t);
+  ms.forEach(m=>{m.busy=t+d;m.job=id});if(plan.tr){const tr=mById(plan.tr);tr.busy=t+d;tr.job=id}
+  if(kind==='sow'){S.seeds[crop]-=p.ha;o.crop=crop;o.fert=!!fert;o.fertOk=!!fert;if(fert)S.engrais=Math.max(0,S.engrais-p.ha*ENGRAIS.dose);o.wantSow=false}
+  o.plan=o.plan||{};o.plan[kind]={tools:{...plan.tools},tr:plan.tr};o.block=null;o.st=kind==='sow'?'sowing':'harv';o.start=t;o.until=t+d;o.used=[...ms.map(m=>m.uid),plan.tr].filter(Boolean);dirty=true;return null}
+function tryAuto(id,kind,t){const o=S.own[id];const fert=kind==='sow'?!!o.fert:false;
+  const plan=autoPlan(jobOf(o.crop,kind,fert).roles,t,(o.plan||{})[kind]);const P=launch(id,kind,o.crop,fert,plan,t);
+  const b=P?`${kind==='sow'?'Semis':'Récolte'} en attente — il manque : ${P.map(x=>x.txt).join(', ')}`:null;
+  if(b!==o.block){o.block=b;dirty=true}return!P}
 function finishHarvest(id,e){
   const o=S.own[id],p=BYID[id],cr=CROPS[o.crop],w=wxAt(e);
   const wm=cr.perm&&cr.out==='ensilage'?w.g:w.m;
-  const q=cr.y*p.ha*p.q*(cr.leg&&p.leon?1.2:1)*(o.fertOk?1.25:1)*wm*(o.by==='eta'?.97:1)*(.92+hash(e,p.cx)*.16);
+  const q=cr.y*p.ha*p.q*(cr.leg&&p.leon?1.2:1)*(o.fertOk?1.25:1)*wm*(.92+hash(e,p.cx)*.16);
   S.stock[cr.out]+=q;o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${PRODUCTS[cr.out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
   if(cr.perm){o.st='grow';o.start=e;o.until=e+p.ha*MIN}
-  else{o.st='empty';o.until=null;if(o.auto)startSow(id,e)}
-}
+  else{o.st='empty';o.until=null;o.fertOk=false;o.wantSow=true}
+  dirty=true}
 // ================= SIMULATION =================
 function events(t){
   let guard=0,changed=true;
   while(changed&&guard++<30){changed=false;
     const ids=fields().filter(id=>S.own[id].crop).sort((a,b)=>(S.own[a].until||0)-(S.own[b].until||0));
     for(const id of ids){const o=S.own[id];
-      if(o.until&&o.until<=t){const e=o.until;changed=true;
+      if(o.until&&o.until<=t){const e=o.until;changed=true;dirty=true;
         if(o.st==='sowing'){o.st='grow';o.start=e;o.until=e+BYID[id].ha*MIN*(CROPS[o.crop].est||1)}
-        else if(o.st==='grow'){o.st='ready';o.until=null;o.readyAt=e;if(o.auto)startJob(id,'harv',e);dirty=true}
-        else if(o.st==='harv')finishHarvest(id,e);
-      }else if(o.wait&&o.auto!==false){
-        if(o.wait==='harv'&&o.st==='ready'){if(startJob(id,'harv',t))changed=true}
-        else if((o.wait==='sow'||o.wait==='seed')&&o.st==='empty'){if(startSow(id,t))changed=true}
+        else if(o.st==='grow'){o.st='ready';o.until=null;if(o.auto)tryAuto(id,'harv',e)}
+        else if(o.st==='harv'){finishHarvest(id,e);if(o.auto&&o.st==='empty')tryAuto(id,'sow',e)}
+      }else if(o.auto&&!o.until){
+        if(o.st==='ready'){if(tryAuto(id,'harv',t))changed=true}
+        else if(o.st==='empty'&&o.wantSow){if(tryAuto(id,'sow',t))changed=true}
       }
     }
   }
@@ -411,10 +436,10 @@ function feed(inputs,mult,dt,t){ // renvoie le ratio de fonctionnement
   return ratio}
 function continuous(dt,t){
   if(dt<=0)return;
-  for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];const r=feed(A.in,n,dt,t);for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
-  for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=BUILD[b];let r=1;if(B.in)r=feed(B.in,1,dt,t);if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
+  for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];if(needMissing(A.b).length){S.last['a_'+a]=0;continue}const r=feed(A.in,n,dt,t);for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
+  for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=BUILD[b];let r=1;if(needMissing(b).length)r=0;else if(B.in)r=feed(B.in,1,dt,t);if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
     if(B.cash){let c=B.cash*dt*r;if(b==='eolienne')c*=wxAt(t).v*(BYID[id].dept===0?1.2:1);earn(c,t)}S.last[id]=r}
-  let up=0;for(const id of owned()){const o=S.own[id];up+=.2*BYID[id].ha;if(o.b){up+=BUILD[o.b].up;const nd=BUILD[o.b].need;if(nd)for(const r in nd)if(!hasRole(r))up+=nd[r]}}
+  let up=0;for(const id of owned()){const o=S.own[id];up+=.2*BYID[id].ha;if(o.b)up+=BUILD[o.b].up}
   for(const m of S.mach)up+=MACH[m.k].c*.00004;
   up+=S.debt*.0005;if(S.money<0)up+=-S.money*.002;
   spend(up*dt,t);
@@ -428,20 +453,13 @@ function advance(to){
 }
 function catchUp(show){const gap=now()-S.ts;const m0=S.money,h0=S.nh||0;advance(now());save();
   if(show&&gap>2*MIN){const n=(S.nh||0)-h0;const d=S.money-m0;
-    $('#awayTxt').innerHTML=`Tu es parti(e) ${esc(dur(gap))}${gap>=MAXOFF?' (48 h comptées au maximum)':''}.<br><b>${n}</b> récolte(s) faite(s) · trésorerie <b class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</b>.<br>Les produits t'attendent dans tes stocks : va les vendre au marché !`;$('#away').hidden=false}
+    $('#awayTxt').innerHTML=`Tu es parti(e) ${esc(dur(gap))}${gap>=MAXOFF?' (48 h comptées au maximum)':''}.<br><b>${n}</b> récolte(s) faite(s) · trésorerie <b class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</b>.<br>${fields().some(id=>S.own[id].block)?'<br>⚠️ Certains champs attendent : ouvre-les pour voir ce qui manque.':'<br>Les produits t\'attendent dans tes stocks : va les vendre au marché !'}`;$('#away').hidden=false}
   dirty=true;render()}
 
 // ================= ACTIONS =================
-function buyLand(id){const c=BYID[id];if(c.urban||S.own[id])return;if(S.money<c.price){toast("Pas assez d'argent — passe par la banque");return}S.money-=c.price;S.own[id]={crop:null,st:'empty',auto:true,fert:true};addLog(`Achat de ${c.ha} ha près de ${c.city.n} (${eur(c.price)})`);toast(c.ha+' ha achetés !');save();render()}
+function buyLand(id){const c=BYID[id];if(c.urban||S.own[id])return;if(S.money<c.price){toast("Pas assez d'argent — passe par la banque");return}S.money-=c.price;S.own[id]={crop:null,st:'empty',auto:true,fert:true};pend=null;addLog(`Achat de ${c.ha} ha près de ${c.city.n} (${eur(c.price)})`);toast(c.ha+' ha achetés !');save();render()}
 function freeMach(id){for(const m of S.mach)if(m.job===id){m.busy=0;m.job=null}}
 function sellLand(id){const c=BYID[id],o=S.own[id];let v=c.price*.9;if(o.b){v+=BUILD[o.b].c*.4}freeMach(id);delete S.own[id];S.money+=v;checkRoom();addLog(`${c.ha} ha revendus près de ${c.city.n} (${eur(v)})`);toast('Parcelle revendue');save();render()}
-function plant(id,k){const o=S.own[id],cr=CROPS[k],p=BYID[id];if(o.st!=='empty'&&o.crop){freeMach(id)}o.b=null;o.crop=k;o.st='empty';o.until=null;o.wait=null;
-  const seedCost=Math.max(0,p.ha-(S.seeds[k]||0))*cr.seed*1.1;
-  if(S.money<seedCost){toast(`Il te manque ${eur(seedCost)} de semences`);save();render();return}
-  if(startSow(id,now(),true))toast(o.by==='own'?`${cr.n} : semis avec ton matériel`:`${cr.n} : l'ETA arrive pour semer`);
-  else toast('Ton matériel est occupé : semis dès qu\'il est libre');
-  save();render()}
-function harvestNow(id){const o=S.own[id];if(startJob(id,'harv',now()))toast(o.by==='own'?'Récolte lancée avec ton matériel':"L'ETA arrive pour récolter");else toast('Ton matériel est occupé : récolte dès qu\'il est libre');save();render()}
 function build(id,b){const B=BUILD[b];if(S.money<B.c){toast("Pas assez d'argent");return}freeMach(id);S.money-=B.c;S.own[id]={b};addLog(`Construction : ${B.n} près de ${BYID[id].city.n}`);toast(B.n+' construit(e) !');save();render()}
 function checkRoom(){for(const a in ANIMALS){const ex=S.anim[a]-room(a);if(ex>0){S.anim[a]-=ex;S.money+=ex*ANIMALS[a].c*.7;addLog(`${ex} ${ANIMALS[a].n.toLowerCase()}(s) vendue(s) faute de place`)}}}
 function demolish(id){const o=S.own[id];S.money+=BUILD[o.b].c*.4;addLog(`Démolition : ${BUILD[o.b].n}`);S.own[id]={crop:null,st:'empty',auto:true,fert:true};delete S.last[id];checkRoom();save();render()}
@@ -463,12 +481,13 @@ const VIEWS=['départements','qualité du sol',"prix à l'hectare",'surface'];
 function buildMap(){
   let h=`<defs><pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="1.2" fill="#9b7653"/><line x1="0" y1="0" x2="0" y2="1.2" stroke="#7d5a3c" stroke-width=".6"/></pattern></defs>`;
   h+=`<ellipse cx="${PX(-3.18)}" cy="${PY(47.34)}" rx="7" ry="3" fill="#cfe2b0" transform="rotate(-25 ${PX(-3.18)} ${PY(47.34)})"/><ellipse cx="${PX(-3.46)}" cy="${PY(47.64)}" rx="2.6" ry="1.2" fill="#cfe2b0"/><ellipse cx="${PX(-5.09)}" cy="${PY(48.46)}" rx="3" ry="1.8" fill="#cfe2b0"/><ellipse cx="${PX(-4.87)}" cy="${PY(48.04)}" rx="1.4" ry=".7" fill="#cfe2b0"/><ellipse cx="${PX(-3.08)}" cy="${PY(48.85)}" rx="1.4" ry=".9" fill="#cfe2b0"/>`;
-  h+=`<polygon points="${POLY.map(p=>p.join(',')).join(' ')}" fill="#bcd39c" stroke="#f7f3e6" stroke-width="1.2" stroke-linejoin="round"/>`;
-  h+=`<g id="cells">`+PARCELS.map(c=>`<rect id="c${c.id}" data-id="${c.id}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" stroke="#ffffff" stroke-opacity=".7" stroke-width=".3"/>`).join('')+`</g>`;
-  h+=`<g id="own" pointer-events="none"></g>`;
+  const lp=POLY.map(p=>p.join(',')).join(' ');
+  h+=`<clipPath id="land"><polygon points="${lp}"/></clipPath><polygon points="${lp}" fill="#bcd39c" stroke="#f7f3e6" stroke-width="1.2" stroke-linejoin="round"/>`;
+  h+=`<g id="cells" clip-path="url(#land)">`+PARCELS.map(c=>`<path id="c${c.id}" data-id="${c.id}" d="${c.d}" stroke="#ffffff" stroke-opacity=".8" stroke-width=".3" stroke-linejoin="round"/>`).join('')+`</g>`;
+  h+=`<g id="own" pointer-events="none" clip-path="url(#land)"></g><g id="ownlab" pointer-events="none"></g>`;
   h+=`<g pointer-events="none" font-weight="800" fill="#10242e" fill-opacity=".28" text-anchor="middle">`+DEPTS.map(d=>`<text x="${PX(d.lab[0])}" y="${PY(d.lab[1])}" font-size="6">${esc(d.n.toUpperCase())}</text>`).join('')+`</g>`;
   h+=`<g pointer-events="none" font-weight="800">`+CITIES.map(c=>`<circle cx="${c.x}" cy="${c.y}" r="1.4" fill="#10242e" stroke="#fff" stroke-width=".5"/><text x="${c.x+2}" y="${c.y-1.6}" font-size="3.4" fill="#10242e" stroke="#fff" stroke-width=".7" paint-order="stroke">${esc(c.n)}</text>`).join('')+`</g>`;
-  h+=`<rect id="selr" x="-20" y="-20" width="${CELL}" height="${CELL}" fill="none" stroke="#e5533d" stroke-width=".9" pointer-events="none"/>`;
+  h+=`<path id="selr" d="M-99,-99" fill="none" stroke="#e5533d" stroke-width=".9" stroke-linejoin="round" pointer-events="none"/>`;
   svg.innerHTML=h;
 }
 const ramp=(t,a,b)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,t)))).join(',')})`;
@@ -476,25 +495,25 @@ let lastMode=-1;
 function paintCells(){
   const t=now();
   for(const c of PARCELS){const r=document.getElementById('c'+c.id);let f;
-    if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===2)f=ramp((c.pha-3800)/3600,[245,236,200],[190,80,60]);else f=ramp((c.ha-6)/45,[235,240,210],[60,120,80]);
+    if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===2)f=ramp((c.pha-3800)/3600,[245,236,200],[190,80,60]);else f=ramp((c.ha-4)/50,[235,240,210],[60,120,80]);
     if(S.own[c.id])f='#ffffff';r.setAttribute('fill',f)}
-  let h='';
+  let h='',lab='';
   for(const id of owned()){const c=BYID[id],o=S.own[id];let f='url(#hatch)',e='',op=1,badge='';
     if(o.b){f='#5e6470';e=BUILD[o.b].e}
     else if(o.crop){const cr=CROPS[o.crop];e=cr.e;
       if(o.st==='grow'){f=cr.col;op=.4+.6*Math.min(1,(t-o.start)/(o.until-o.start))}
-      else if(o.st==='ready'){f=cr.col;badge='✅'}
+      else if(o.st==='ready'){f=cr.col;badge=o.block?'⚠️':'✅'}
       else if(o.st==='harv'){f=cr.col;badge='🚜'}
       else if(o.st==='sowing')badge='🚜';
-      else if(o.wait)badge='⏳'}
-    const fs=Math.min(c.w,c.h)>5?4.2:3;
-    h+=`<rect x="${c.x+.3}" y="${c.y+.3}" width="${c.w-.6}" height="${c.h-.6}" rx=".6" fill="${f}" fill-opacity="${op}" stroke="#10242e" stroke-width=".45"/>`;
-    if(e)h+=`<text x="${c.cx}" y="${c.cy+(c.h>5?.6:.9)}" font-size="${fs}" text-anchor="middle"${o.st==='empty'?' opacity=".55"':''}>${e}</text>`;
-    if(badge)h+=`<text x="${c.x+c.w-1.6}" y="${c.y+2.4}" font-size="2.2" text-anchor="middle">${badge}</text>`;
-    h+=`<text x="${c.cx}" y="${c.y+c.h-.8}" font-size="1.7" font-weight="800" text-anchor="middle" fill="#10242e" stroke="#fff" stroke-width=".4" paint-order="stroke">${c.ha} ha</text>`;
+      else if(o.block)badge='⚠️'}
+    const fs=Math.min(4.2,Math.max(2.2,Math.sqrt(c.area)*.62));
+    h+=`<path d="${c.d}" fill="${f}" fill-opacity="${op}" stroke="#10242e" stroke-width=".5" stroke-linejoin="round"/>`;
+    if(e)lab+=`<text x="${c.cx}" y="${c.cy+fs*.3}" font-size="${fs}" text-anchor="middle"${o.st==='empty'?' opacity=".55"':''}>${e}</text>`;
+    if(badge)lab+=`<text x="${c.cx+fs*.75}" y="${c.cy-fs*.35}" font-size="${fs*.55}" text-anchor="middle">${badge}</text>`;
+    lab+=`<text x="${c.cx}" y="${c.cy+fs*.3+2.2}" font-size="1.7" font-weight="800" text-anchor="middle" fill="#10242e" stroke="#fff" stroke-width=".4" paint-order="stroke">${c.ha} ha</text>`;
   }
-  $('#own').innerHTML=h;
-  const sr=$('#selr');if(sel){const c=BYID[sel];sr.setAttribute('x',c.x);sr.setAttribute('y',c.y);sr.setAttribute('width',c.w);sr.setAttribute('height',c.h)}else sr.setAttribute('x',-20);
+  $('#own').innerHTML=h;$('#ownlab').innerHTML=lab;
+  $('#selr').setAttribute('d',sel?BYID[sel].d:'M-99,-99');
 }
 function setVB(){const r=svg.getBoundingClientRect();const ar=r.width/r.height||1;
   if(vb.w/vb.h>ar)vb.h=vb.w/ar;else vb.w=vb.h*ar;
@@ -518,15 +537,35 @@ $('#view').onclick=()=>{viewMode=(viewMode+1)%VIEWS.length;$('#view').textConten
 window.addEventListener('resize',setVB);
 
 // ================= INTERFACE =================
-let tab='carte',mktCity='brest',mcat='trac',scat='seed';
+let tab='carte',mktCity='brest',mcat='trac',scat='seed',pend=null;
 const sheet=$('#sheet');
-function select(id){sel=id;$('#hint').hidden=true;setTab('carte');paintCells()}
+function select(id){if(id!==sel)pend=null;sel=id;$('#hint').hidden=true;setTab('carte');paintCells()}
 const stars=q=>{const n=Math.round((q-.75)/.5*4)+1;return'★'.repeat(n)+'☆'.repeat(5-n)};
 const timer=(a,b,label)=>`<div data-from="${a}" data-to="${b}"><div class="bar"><i></i></div><div class="sub">${label} · <b class="tl"></b></div></div>`;
-function kitLine(o,kind,ha){const ops=jobOps(o,kind);const roles=ops.flatMap(op=>OPS[op].roles);const eta=ops.reduce((a,op)=>a+OPS[op].eta,0);const miss=roles.filter(r=>!hasRole(r)&&r!=='epandeur');
-  return`<li><span>${kind==='sow'?'Semis':'Récolte'} · ${ops.map(op=>OPS[op].n.toLowerCase()).join(', ')}</span><span>${miss.length?`<span class="dn">ETA ${eur(eta*ha)}, ~${Math.round(3+ha)} min</span>`:`<span class="up">ton matériel ✓ ${eur(eta*ha*.2)}</span>`}</span></li>`+(miss.length?`<li><span class="sub">Manque : ${[...new Set(miss)].map(r=>ROLE_N[r]).join(', ')}</span><span></span></li>`:'')}
-function cropOpt(id,k,o){const cr=CROPS[k],c=BYID[id];const y=cr.y*c.ha*c.q*(cr.leg&&c.leon?1.2:1)*(o.fert?1.25:1);const have=S.seeds[k]||0;
-  return`<button class="opt${o.crop===k?' cur':''}" data-plant="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${c.ha*(cr.est||1)} min${cr.perm?' puis récolte toutes les '+c.ha+' min':''}<br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences en stock ✓</span>`:`Semences : ${eur((c.ha-have)*cr.seed*1.1)}`}</button>`}
+const cap1=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function cropOpt(id,k,o){const cr=CROPS[k],c=BYID[id];const y=cr.y*c.ha*c.q*(cr.leg&&c.leon?1.2:1)*(o.fert!==false?1.25:1);const have=S.seeds[k]||0;
+  return`<button class="opt${o.crop===k?' cur':''}" data-pick="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${c.ha*(cr.est||1)} min${cr.perm?' puis récolte toutes les '+c.ha+' min':''}<br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences : ${fmt(have)} ha ✓</span>`:`<span class="dn">Semences : ${fmt(have)} / ${c.ha} ha</span>`}</button>`}
+function openPlan(id,kind,crop){const o=S.own[id];const fert=kind==='sow'?o.fert!==false:false;pend={id,kind,crop,fert,plan:autoPlan(jobOf(crop,kind,fert).roles,now(),(o.plan||{})[kind])};renderSheet()}
+function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[id],cr=CROPS[crop],t=now();
+  const{ops,roles}=jobOf(crop,kind,fert);const P=problems(id,kind,crop,fert,plan,t);
+  let h=`<div class="plan"><h3>${kind==='sow'?'Semis':'Récolte'} : ${cr.e} ${cr.n} sur ${p.ha} ha</h3><div class="sub">${ops.map(op=>OPS[op].n).join(' → ')}</div>`;
+  if(kind==='sow'){const have=S.seeds[crop]||0,miss=p.ha-have;
+    h+=`<div class="need ${miss>0?'ko':'ok'}">${miss>0?'✗':'✓'} Semences : ${fmt(have)} / ${p.ha} ha${miss>0?` <button class="big sm acc" data-qbuy="seed" data-n="${miss}" ${S.money<miss*cr.seed?'disabled':''}>Acheter ${fmt(miss)} ha · ${eur(miss*cr.seed)}</button>`:''}</div>`;
+    h+=`<label class="tog"><input type="checkbox" id="pfert" ${fert?'checked':''}> Engrais : +25 % de récolte (${fmt1(p.ha*ENGRAIS.dose)} t)</label>`;
+    if(fert){const ne=p.ha*ENGRAIS.dose,miss2=ne-S.engrais;h+=`<div class="need ${miss2>1e-6?'ko':'ok'}">${miss2>1e-6?'✗':'✓'} Engrais : ${fmt1(S.engrais)} / ${fmt1(ne)} t${miss2>1e-6?` <button class="big sm acc" data-qbuy="engrais" data-n="${Math.ceil(miss2)}" ${S.money<Math.ceil(miss2)*ENGRAIS.p?'disabled':''}>Acheter ${Math.ceil(miss2)} t · ${eur(Math.ceil(miss2)*ENGRAIS.p)}</button>`:''}</div>`}}
+  for(const r of roles){const c=S.mach.filter(m=>(MACH[m.k].roles||[]).includes(r));
+    h+=`<div class="sub" style="margin-top:8px"><b>${cap1(ROLE_N[r])}</b></div>`;
+    h+=c.length?`<div class="chips wrap">${c.map(m=>{const b=(m.busy||0)>t,other=Object.entries(plan.tools).some(([rr,u])=>rr!==r&&u===m.uid);return`<button data-pt="${r}" data-u="${m.uid}" class="${plan.tools[r]===m.uid?'on':''}" ${b||other?'disabled':''}>${esc(MACH[m.k].n)}${b?` · libre dans <span data-cd="${m.busy}"></span>`:''}</button>`}).join('')}</div>`
+      :`<div class="need ko">✗ Tu n'as pas de ${ROLE_N[r]} <button class="big sm" data-gomach="${roleCat(r)}">Voir la concession</button></div>`}
+  const req=needHp(plan.tools);
+  if(req){h+=`<div class="sub" style="margin-top:8px"><b>Tracteur</b> · au moins ${req} ch</div>`;const c=tractors();
+    if(c.length)h+=`<div class="chips wrap">${c.map(m=>{const hp=MACH[m.k].hp,b=(m.busy||0)>t;return`<button data-ptr="${m.uid}" class="${plan.tr===m.uid?'on':''}" ${b||hp<req?'disabled':''}>🚜 ${esc(MACH[m.k].n)}${hp<req?' · trop faible':b?` · libre dans <span data-cd="${m.busy}"></span>`:''}</button>`}).join('')}</div>`;
+    if(maxHp()<req)h+=`<div class="need ko">✗ Aucun tracteur de ${req} ch ou plus <button class="big sm" data-gomach="trac">Voir les tracteurs</button></div>`}
+  const ms=Object.values(plan.tools).map(mById).filter(Boolean);
+  if(!P.length)h+=`<div class="sub" style="margin-top:8px">Durée ≈ ${dur(jobDur(kind,ms,p.ha))} · carburant ${eur(ops.reduce((a,op)=>a+OPS[op].eta*.2,0)*p.ha)}</div>`;
+  else h+=`<div class="need ko" style="margin-top:8px"><span><b>Il manque :</b> ${P.map(x=>esc(x.txt)).join(', ')}</span></div>`;
+  h+=`<div class="row" style="margin-top:10px"><button class="big acc" id="go" ${P.length?'disabled':''}>${kind==='sow'?'Lancer le semis':'Lancer la récolte'}</button>${kind==='sow'?'<button class="big ghost" id="pcancel">Annuler</button>':''}</div></div>`;
+  return h}
 function bldOpt(b){const B=BUILD[b];const io=B.in?Object.entries(B.in).map(([k,v])=>`${v} t ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + '):'';const out=B.out?Object.entries(B.out).map(([k,v])=>`${v} t ${PRODUCTS[k].n.toLowerCase()}`).join(', '):B.cash?`${eur(B.cash)} d'électricité`:'';
   return`<button class="opt${S.money<B.c?' dim':''}" data-build="${b}"><strong>${B.e} ${B.n}</strong>${eur(B.c)}<br>${io?io+' → ':''}${out?out+' /min':esc(B.d)}</button>`}
 function machSpec(d){const r=[];if(d.hp)r.push(d.hp+' ch');if(d.self)r.push('automoteur');else if(d.att)r.push('se monte sur moissonneuse');else if(d.req)r.push('tracteur ≥ '+d.req+' ch');if(d.cap)r.push(fmt1(d.cap)+' ha/min');if(d.roles)r.push(d.roles.map(x=>ROLE_N[x]).join(' / '));return r.join(' · ')}
@@ -544,23 +583,26 @@ function renderSheet(){
         if(B.hold)for(const a in B.hold){const A=ANIMALS[a];h+=`<div class="kv"><span>${A.e} ${A.n}s</span><span>${fmt(S.anim[a])} / ${fmt(room(a))} places</span></div><button class="big acc sm" data-goshop="anim" style="margin-top:8px">Acheter des animaux</button>`}
         const r=S.last[sel];if(B.in||B.cash)h+=`<div class="sub" style="margin-top:8px">Fonctionnement</div><div class="bar"><i class="${r!=null&&r<1?'warn':''}" style="width:${r==null?0:Math.round(r*100)}%"></i></div><div class="sub">${r==null?'Démarre dans un instant':Math.round(r*100)+' %'+(r<1?' — intrants manquants':'')}</div>`;
         h+=`<div class="kv" style="margin-top:8px"><span>Entretien</span><span>${eur(B.up)}/min</span>${B.in?`<span>Consomme</span><span>${Object.entries(B.in).map(([k,v])=>v+' t/min '+(k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase())).join(', ')}</span>`:''}${B.out?`<span>Produit</span><span>${Object.entries(B.out).map(([k,v])=>v+' t/min '+PRODUCTS[k].n.toLowerCase()).join(', ')}</span>`:''}${B.cap?`<span>Capacité</span><span>${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}</span>`:''}</div>`;
-        if(B.need)h+=`<h3>Matériel d'élevage</h3><ul class="ops">${Object.entries(B.need).map(([r,v])=>`<li><span>${ROLE_N[r]}</span>${hasRole(r)?'<span class="up">ton matériel ✓</span>':`<span class="dn">ETA ${eur(v)}/min</span>`}</li>`).join('')}</ul>`;
+        if(B.need){const mm=needMissing(o.b);h+=`<h3>Matériel nécessaire</h3><ul class="ops">${Object.keys(B.need).map(r=>`<li><span>${cap1(ROLE_N[r])}</span>${hasRole(r)?'<span class="up">✓</span>':`<button class="big sm" data-gomach="${roleCat(r)}">À acheter</button>`}</li>`).join('')}</ul>${mm.length?`<div class="blk">⚠️ Production à l'arrêt : il manque ${mm.map(r=>ROLE_N[r]).join(', ')}</div>`:''}`}
         h+=`<div class="row" style="margin-top:14px"><button class="big red" data-confirm="demolish">Démolir (+${eur(B.c*.4)})</button></div>`}
       else{
+        if(pend&&pend.id===sel&&((pend.kind==='harv'&&o.st!=='ready')||(pend.kind==='sow'&&!['empty','grow'].includes(o.st))))pend=null;
+        if(o.st==='ready'&&!(pend&&pend.id===sel))pend={id:sel,kind:'harv',crop:o.crop,fert:false,plan:autoPlan(jobOf(o.crop,'harv',false).roles,t,(o.plan||{}).harv)};
         if(o.crop){const cr=CROPS[o.crop];
-          if(o.st==='sowing')h+=timer(o.start,o.until,o.by==='own'?'🚜 Semis avec ton matériel':"🚜 Semis par l'ETA");
+          if(o.st==='sowing')h+=timer(o.start,o.until,'🚜 Semis en cours');
           else if(o.st==='grow')h+=timer(o.start,o.until,cr.perm&&o.ylast?'🌱 Repousse':'🌱 Pousse')+(o.fertOk?'<div class="sub">Engrais épandu : +25 %</div>':'');
-          else if(o.st==='harv')h+=timer(o.start,o.until,o.by==='own'?'🚜 Récolte avec ton matériel':"🚜 Récolte par l'ETA");
-          else if(o.st==='ready')h+=`<p><b>✅ Prêt à récolter !</b>${o.wait?' En attente de ton matériel.':''}</p><button class="big acc" id="harvest">Récolter maintenant</button>`;
-          else if(o.wait)h+=`<p class="sub">⏳ ${o.wait==='seed'?'Pas de semences en stock (achat auto désactivé).':'Semis en attente de ton matériel.'}</p>`;
+          else if(o.st==='harv')h+=timer(o.start,o.until,'🚜 Récolte en cours');
+          else if(o.st==='ready')h+=`<p><b>✅ Prêt à récolter !</b></p>`;
+          if(['sowing','harv'].includes(o.st)&&o.used)h+=`<div class="sub">Avec : ${o.used.map(mById).filter(Boolean).map(m=>esc(MACH[m.k].n)).join(', ')}</div>`;
+          if(o.block)h+=`<div class="blk">⚠️ ${esc(o.block)}</div>`;
           if(o.ylast)h+=`<div class="sub">Dernière récolte : ${fmt1(o.ylast)} t</div>`;
-          h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?'':' et ressemer'} tout seul</label>`;
-          if(!cr.perm)h+=`<label class="tog"><input type="checkbox" id="fert" ${o.fert?'checked':''}> Épandre de l'engrais au semis (+25 %, ${fmt1(c.ha*ENGRAIS.dose)} t)</label>`;
-          h+=`<h3>Chantiers sur ${c.ha} ha</h3><ul class="ops">${kitLine(o,'sow',c.ha)}${kitLine(o,'harv',c.ha)}</ul>`;
-        }else h+=`<label class="tog"><input type="checkbox" id="fert" ${o.fert?'checked':''}> Épandre de l'engrais au semis (+25 %)</label>`;
-        const busy=['sowing','harv'].includes(o.st);
-        h+=`<h3>${o.crop?'Changer de culture':'Semer'}</h3>${busy?'<div class="sub">Chantier en cours…</div>':`<div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`}`;
-        if(!busy)h+=`<h3>Construire</h3><div class="grid">${Object.keys(BUILD).map(bldOpt).join('')}</div>`;
+          h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?'':' et ressemer'} tout seul avec le même matériel</label>`;
+        }
+        if(pend&&pend.id===sel)h+=planBox();
+        if(['empty','grow'].includes(o.st)&&!(pend&&pend.id===sel)){
+          h+=`<h3>${o.crop&&o.st==='grow'?'Changer de culture':'Choisir quoi semer'}</h3><div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`;
+          h+=`<h3>Construire</h3><div class="grid">${Object.keys(BUILD).map(bldOpt).join('')}</div>`}
+        if(['sowing','harv'].includes(o.st))h+='<div class="sub" style="margin-top:8px">Chantier en cours…</div>';
       }
       if(o)h+=`<div class="row" style="margin-top:16px"><button class="big ghost" data-confirm="sell">Revendre (${eur(c.price*.9+(o.b?BUILD[o.b].c*.4:0))})</button></div>`;
     }
@@ -576,12 +618,12 @@ function renderSheet(){
     if(scat==='seed')h+=Object.entries(CROPS).map(([k,cr])=>`<div class="prod"><div><b>${cr.e} ${cr.n}</b><div class="sub">${eur(cr.seed)}/ha · en stock : ${fmt(S.seeds[k]||0)} ha</div></div><div></div><div class="acts">${[10,25,50].map(q=>`<button data-shop="seed" data-k="${k}" data-q="${q}" ${S.money<q*cr.seed?'disabled':''}>+${q} ha · ${eur(q*cr.seed)}</button>`).join('')}</div></div>`).join('');
     if(scat==='intrants'){const ap=price('aliment')*1.1;h+=`<div class="prod"><div><b>🧪 Engrais</b><div class="sub">${eur(ENGRAIS.p)}/t · ${ENGRAIS.dose} t/ha · en stock : ${fmt1(S.engrais)} t</div></div><div></div><div class="acts">${[5,20,50].map(q=>`<button data-shop="engrais" data-q="${q}" ${S.money<q*ENGRAIS.p?'disabled':''}>+${q} t · ${eur(q*ENGRAIS.p)}</button>`).join('')}</div></div>`;
       h+=`<div class="prod"><div><b>🧺 Aliment bétail</b><div class="sub">${eur(ap)}/t (coopérative) · en stock : ${fmt1(S.stock.aliment)} t</div></div><div></div><div class="acts">${[10,50,200].map(q=>`<button data-shop="aliment" data-q="${q}" ${S.money<q*ap?'disabled':''}>+${q} t · ${eur(q*ap)}</button>`).join('')}</div></div>`;
-      h+=`<label class="tog"><input type="checkbox" id="autobuy" ${S.autobuy?'checked':''}> Acheter tout seul ce qui manque (semences +10 %, aliment et intrants d'usine +30 %)</label>`}
+      h+=`<label class="tog"><input type="checkbox" id="autobuy" ${S.autobuy?'checked':''}> Acheter tout seul l'aliment et les matières premières qui manquent aux animaux et aux usines (+30 %). Les semences et l'engrais ne sont jamais achetés à ta place.</label>`}
     if(scat==='anim')h+=Object.entries(ANIMALS).map(([k,A])=>{const rm=room(k);const r=S.last['a_'+k];return`<div class="prod"><div><b>${A.e} ${A.n}</b><div class="sub">${eur(A.c)} · ${fmt(S.anim[k])} / ${fmt(rm)} places${rm?'':` — construis : ${BUILD[A.b].n}`}</div><div class="sub">Mange ${Object.entries(A.in).map(([p,v])=>fmt1(v*1000)+' kg/min '+PRODUCTS[p].n.toLowerCase()).join(' + ')} · donne ${Object.entries(A.out).map(([p,v])=>fmt1(v*1000)+' kg/min '+PRODUCTS[p].n.toLowerCase()).join(', ')}${r!=null&&r<1&&S.anim[k]?' · <span class="dn">mal nourri(e)s</span>':''}</div></div><div></div><div class="acts"><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?-500:-10}" ${S.anim[k]?'':'disabled'}>−${k==='poule'?500:10}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?100:1}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?100:1}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?1000:10}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?1000:10}</button><button data-shop="anim" data-k="${k}" data-q="99999" ${rm>S.anim[k]?'':'disabled'}>Remplir</button></div></div>`}).join('');
   }
   else if(tab==='materiel'){const tr=tractors();const val=S.mach.reduce((a,m)=>a+machVal(m),0);const upk=S.mach.reduce((a,m)=>a+MACH[m.k].c*.00004,0);
     h+=`<h2>Matériel</h2><div class="kv" style="margin-top:8px"><span>Tracteurs</span><span>${tr.length} (${fmt(tr.reduce((a,m)=>a+MACH[m.k].hp,0))} ch au total)</span><span>Outils</span><span>${S.mach.length-tr.length}</span><span>Valeur</span><span>${eur(val)}</span><span>Entretien</span><span>${eur(upk)}/min</span></div>`;
-    h+=`<p class="sub">Avec ton matériel, un chantier coûte 20 % du tarif ETA et enchaîne les passages au semis (labour puis semis) ; à la récolte, les machines travaillent ensemble. Sans lui, l'ETA met 3 min à arriver puis travaille 1 ha/min, au prix fort. Un tracteur tire un seul outil à la fois.</p><label class="tog"><input type="checkbox" id="wait" ${S.wait?'checked':''}> Attendre mon matériel s'il est occupé plutôt qu'appeler l'ETA</label>`;
+    h+=`<p class="sub">Chaque chantier demande les bons outils et un tracteur assez puissant. Tu les choisis au moment de semer ou de récolter ; en mode automatique, le jeu reprend ton dernier choix. Au semis, les outils passent l'un après l'autre ; à la récolte, les machines travaillent ensemble et la plus lente donne le rythme. Plus ils sont larges, plus ça va vite. Un engin ne fait qu'un chantier à la fois.</p>`;
     h+=`<h3>Mon parc</h3>`+(S.mach.length?S.mach.slice().sort((a,b)=>(MACH[b.k].hp||0)-(MACH[a.k].hp||0)).map(m=>{const d=MACH[m.k];let st;
       if((m.busy||0)>t){const p=BYID[m.job];st=`🚜 au travail${p?' près de '+esc(p.city.n):''} · libre dans <b data-cd="${m.busy}"></b>`}
       else if(!usable(m))st=`<span class="dn">il faut un tracteur ≥ ${d.req} ch</span>`;
@@ -611,17 +653,22 @@ const code=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S))));
 sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!t)return;
   if(t.id==='close'){if(tab==='carte'){sel=null;paintCells();renderSheet()}else setTab('carte');return}
   if(t.id==='buy')return buyLand(sel);
-  if(t.id==='harvest')return harvestNow(sel);
-  if(t.id==='auto'){S.own[sel].auto=t.checked;save();return}
-  if(t.id==='fert'){S.own[sel].fert=t.checked;save();render();return}
+  if(t.id==='auto'){const o=S.own[sel];o.auto=t.checked;if(!t.checked)o.block=null;save();return}
+  if(t.id==='pfert'&&pend){pend.fert=t.checked;S.own[pend.id].fert=t.checked;pend.plan=autoPlan(jobOf(pend.crop,pend.kind,pend.fert).roles,now(),pend.plan);renderSheet();return}
+  if(t.id==='pcancel'){pend=null;renderSheet();return}
+  if(t.id==='go'&&pend){const{id,kind,crop,fert,plan}=pend;const P=launch(id,kind,crop,fert,plan,now());if(P){toast('Il manque : '+P[0].txt);return}
+    toast(kind==='sow'?`${CROPS[crop].e} Semis lancé !`:'🚜 Récolte lancée !');addLog(`${kind==='sow'?'Semis':'Récolte'} : ${CROPS[crop].n} (${BYID[id].ha} ha)`);pend=null;save();render();return}
   if(t.id==='autobuy'){S.autobuy=t.checked;save();return}
-  if(t.id==='wait'){S.wait=t.checked;save();return}
   if(t.id==='loan'){if(S.debt>=3000000){toast("Plafond d'emprunt atteint (3 M€)");return}S.debt+=100000;S.money+=100000;addLog('Emprunt de 100 k€');save();render();return}
   if(t.id==='repay'){S.debt-=50000;S.money-=50000;addLog('Remboursement de 50 k€');save();render();return}
   if(t.id==='exp'){const c=code();const ta=$('#impTxt');ta.value=c;ta.select();try{navigator.clipboard.writeText(c).then(()=>toast('Code copié !'),()=>toast('Code affiché : copie-le'))}catch(err){toast('Code affiché : copie-le')}return}
   if(t.id==='imp'){try{const s=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!s.own||!s.ts)throw 0;S=s;norm();sel=null;catchUp(true);toast('Partie chargée !')}catch(err){toast('Code invalide')}return}
   const d=t.dataset;
-  if(d.plant){const o=S.own[sel];if(o.crop&&['grow','ready'].includes(o.st)&&!d.ok&&o.crop!==d.plant){d.ok=1;t.querySelector('strong').textContent='Retourner la culture ?';return}return plant(sel,d.plant)}
+  if(d.pick){const o=S.own[sel];if(o.st==='grow'&&!d.ok){d.ok=1;t.querySelector('strong').textContent='Retourner la culture actuelle ?';return}return openPlan(sel,'sow',d.pick)}
+  if(d.pt&&pend){pend.plan.tools[d.pt]=+d.u;const req=needHp(pend.plan.tools);const tr=mById(pend.plan.tr);if(req&&(!tr||MACH[tr.k].hp<req))pend.plan.tr=autoPlan([],now(),{}).tr||((tractors().filter(m=>MACH[m.k].hp>=req&&(m.busy||0)<=now()).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0])||{}).uid||null;renderSheet();return}
+  if(d.ptr&&pend){pend.plan.tr=+d.ptr;renderSheet();return}
+  if(d.qbuy){shop(d.qbuy,pend&&pend.crop,+d.n);return}
+  if(d.gomach){mcat=d.gomach;setTab('materiel');return}
   if(d.build){const o=S.own[sel];if(o.crop&&o.st!=='empty'&&!d.ok){d.ok=1;t.querySelector('strong').textContent='Raser la culture et construire ?';return}return build(sel,d.build)}
   if(d.city){mktCity=d.city;renderSheet();return}
   if(d.mcat){mcat=d.mcat;renderSheet();return}
@@ -635,7 +682,7 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(d.confirm){if(!d.ok){d.ok=1;t.textContent='Confirmer ?';return}
     if(d.confirm==='sell'){sellLand(sel);sel=null;paintCells();renderSheet()}
     if(d.confirm==='demolish')demolish(sel);
-    if(d.confirm==='reset'){S=fresh();norm();sel=null;save();setTab('carte');render();toast('Nouvelle partie !')}}
+    if(d.confirm==='reset'){S=fresh();norm();sel=null;pend=null;save();setTab('carte');render();toast('Nouvelle partie !')}}
 });
 function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));renderSheet();sheet.scrollTop=0}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
@@ -645,16 +692,17 @@ function tickUI(){const t=now();
   sheet.querySelectorAll('[data-to]').forEach(el=>{const a=+el.dataset.from,b=+el.dataset.to;el.querySelector('i').style.width=Math.min(100,(t-a)/(b-a)*100)+'%';el.querySelector('.tl').textContent='encore '+dur(b-t)});
   sheet.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=dur(+el.dataset.cd-t)})}
 let tt;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),1800)}
-function ticker(){const t=now();const w=wxAt(t);const f=fields().map(id=>S.own[id]);const ready=f.filter(o=>o.st==='ready').length,grow=f.filter(o=>o.st==='grow').length,work=f.filter(o=>o.st==='sowing'||o.st==='harv').length;
-  $('#ticker').textContent=`${w.e} ${w.n} · ${grow} champ(s) en pousse · ${work} chantier(s)${ready?` · ✅ ${ready} à récolter`:''}${S.money<0?' · ⚠️ découvert':''}`}
+function ticker(){const t=now();const w=wxAt(t);const f=fields().map(id=>S.own[id]);const blk=f.filter(o=>o.block).length,ready=f.filter(o=>o.st==='ready').length,grow=f.filter(o=>o.st==='grow').length,work=f.filter(o=>o.st==='sowing'||o.st==='harv').length;
+  $('#ticker').textContent=`${w.e} ${w.n} · ${grow} champ(s) en pousse · ${work} chantier(s)${ready?` · ✅ ${ready} à récolter`:''}${blk?` · ⚠️ ${blk} en attente`:''}${S.money<0?' · ⚠️ découvert':''}`}
 
 // boucle temps réel
 let n=0;
-setInterval(()=>{advance(now());n++;header();tickUI();if(n%3===0)ticker();if(dirty)render();else if(n%5===0)paintCells();if(n%5===0)save()},1000);
+let busyKey='';
+setInterval(()=>{advance(now());n++;const bk=S.mach.map(m=>(m.busy||0)>now()?1:0).join('');if(bk!==busyKey){busyKey=bk;dirty=true}header();tickUI();if(n%3===0)ticker();if(dirty)render();else if(n%5===0)paintCells();if(n%5===0)save()},1000);
 $('#introGo').onclick=()=>{$('#intro').hidden=true;save()};
 $('#awayGo').onclick=()=>{$('#away').hidden=true};
 
-buildMap();requestAnimationFrame(()=>{fit();if(firstRun){$('#intro').hidden=false;render()}else catchUp(true);ticker()});
+buildMap();requestAnimationFrame(()=>{fit();if(firstRun){$('#intro').hidden=false;render()}else catchUp(true);ticker();if(migr){toast('Nouvelle carte : tes anciens champs ont été remboursés');setTab('ferme')}});
 }
 </script>
 </body>
