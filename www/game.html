@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612131600">
+<meta name="bf-version" content="202612131945">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -165,7 +165,12 @@ const PRODUCTS={
  pdt:{n:'Pommes de terre',p:180,cat:'gen',e:'🥔'},choufleur:{n:'Chou-fleur',p:450,cat:'gen',e:'🥦'},pommes:{n:'Pommes à cidre',p:180,cat:'gen',e:'🍎'},
  lait:{n:'Lait',p:450,cat:'gen',e:'🥛'},porcs:{n:'Porc charcutier',p:1750,cat:'gen',e:'🐖'},oeufs:{n:'Œufs',p:1800,cat:'gen',e:'🥚'},agneau:{n:'Agneau',p:7000,cat:'gen',e:'🐑'},
  aliment:{n:'Aliment bétail',p:340,cat:'gen',e:'🧺'},
- laitier:{n:'Beurre salé & fromage',p:5200,cat:'gen',e:'🧈'},farine:{n:'Farine de blé noir',p:1600,cat:'gen',e:'🥞'},cidre:{n:'Cidre',p:950,cat:'gen',e:'🍾'}
+ laitier:{n:'Beurre salé & fromage',p:5200,cat:'gen',e:'🧈'},farine:{n:'Farine de blé noir',p:1600,cat:'gen',e:'🥞'},cidre:{n:'Cidre',p:950,cat:'gen',e:'🍾'},
+ avoine:{n:'Avoine',p:180,cat:'grain',e:'🌾'},malt:{n:"Malt d'orge",p:450,cat:'grain',e:'🟤'},
+ farineble:{n:'Farine de blé',p:650,cat:'gen',e:'🥡'},pain:{n:'Pain',p:2500,cat:'gen',e:'🥖'},gateau:{n:'Gâteau breton & kouign-amann',p:7000,cat:'gen',e:'🍰'},
+ galettes:{n:'Crêpes & galettes',p:4000,cat:'gen',e:'🫓'},biere:{n:'Bière bretonne',p:1400,cat:'gen',e:'🍺'},huile:{n:'Huile de colza',p:1500,cat:'gen',e:'🫙'},
+ flocons:{n:"Flocons d'avoine",p:900,cat:'gen',e:'🥣'},laine:{n:'Laine',p:1500,cat:'gen',e:'🧶'},laitchevre:{n:'Lait de chèvre',p:900,cat:'gen',e:'🍼'},
+ chevre:{n:'Fromage de chèvre',p:12000,cat:'gen',e:'🧀'},poulain:{n:'Poulain',p:15000,cat:'gen',e:'🐴'},miel:{n:'Miel',p:9000,cat:'gen',e:'🍯'}
 };
 const CATS={grain:{n:'Céréales & graines',base:300},ens:{n:'Ensilage',base:0},gen:{n:'Hangar (légumes, fruits, produits animaux)',base:300}};
 const ENGRAIS={p:520,dose:.3};
@@ -194,6 +199,7 @@ const CROPS={
  colza:{n:'Colza',y:3.5,seed:110,out:'colza',col:'#f2d633',e:'🌼',sop:'semis',hv:'moisson'},
  mais:{n:'Maïs grain',y:9.5,seed:220,out:'mais',col:'#93b83a',e:'🌽',sop:'monograine',hv:'moissonMais'},
  maisens:{n:'Maïs ensilage',y:42,seed:200,out:'ensilage',col:'#5a9a2c',e:'🌽',sop:'monograine',hv:'ensilage'},
+ avoine:{n:'Avoine',y:6,seed:110,out:'avoine',col:'#d9c98e',e:'🌾',sop:'semis',hv:'moisson'},
  sarrasin:{n:'Blé noir',y:1.8,seed:90,out:'sarrasin',col:'#d496b4',e:'🌸',sop:'semis',hv:'moisson'},
  pdt:{n:'Pomme de terre',y:42,seed:2000,out:'pdt',col:'#a98656',e:'🥔',leg:1,sop:'planteuse',hv:'arrachage'},
  choufleur:{n:'Chou-fleur',y:22,seed:1500,out:'choufleur',col:'#86b892',e:'🥦',leg:1,sop:'repiquage',hv:'recolteLeg'},
@@ -204,7 +210,9 @@ const ANIMALS={
  vache:{n:'Vache laitière',e:'🐄',c:1600,b:'etable',in:{ensilage:.1,aliment:.01},out:{lait:.05}},
  truie:{n:'Truie',e:'🐖',c:350,b:'porcherie',in:{aliment:.15},out:{porcs:.06}},
  poule:{n:'Poule pondeuse',e:'🐔',c:8,b:'poulailler',in:{aliment:.0005},out:{oeufs:.0003}},
- brebis:{n:'Brebis',e:'🐑',c:250,b:'bergerie',in:{ensilage:.05},out:{agneau:.001}}
+ brebis:{n:'Brebis',e:'🐑',c:250,b:'bergerie',in:{ensilage:.05},out:{agneau:.001,laine:.003}},
+ chevre:{n:'Chèvre',e:'🐐',c:200,b:'chevrerie',in:{ensilage:.04,aliment:.004},out:{laitchevre:.012}},
+ cheval:{n:'Jument poulinière',e:'🐴',c:3000,b:'haras',in:{avoine:.05,ensilage:.08},out:{poulain:.004}}
 };
 // valeurs par minute
 const BUILD={
@@ -214,13 +222,25 @@ const BUILD={
  etable:{n:'Étable laitière',e:'🐄',c:350000,up:60,hold:{vache:120},need:{melangeuse:25,lisier:15,manut:10},d:'Loge 120 vaches'},
  porcherie:{n:'Porcherie',e:'🐖',c:300000,up:50,hold:{truie:100},need:{lisier:20,manut:8},d:'Loge 100 truies'},
  poulailler:{n:'Poulailler',e:'🐔',c:150000,up:25,hold:{poule:5000},need:{manut:6},d:'Loge 5 000 poules'},
- bergerie:{n:'Bergerie',e:'🐑',c:120000,up:15,hold:{brebis:300},d:'Loge 300 brebis'},
+ bergerie:{n:'Bergerie',e:'🐑',c:120000,up:15,hold:{brebis:300},d:'Loge 300 brebis (agneaux et laine)'},
+ chevrerie:{n:'Chèvrerie',e:'🐐',c:140000,up:20,hold:{chevre:200},need:{manut:6},d:'Loge 200 chèvres (lait de chèvre)'},
+ haras:{n:'Haras',e:'🐴',c:250000,up:40,hold:{cheval:30},d:"Loge 30 juments : elles mangent de l'avoine et donnent des poulains"},
+ rucher:{n:'Rucher',e:'🐝',c:40000,up:5,out:{miel:.05},d:'Miel : jusqu\'à ×3 avec tes champs fleuris (colza, blé noir, prairie, verger)'},
  usine:{n:"Usine d'aliments",e:'🏭',c:400000,up:140,in:{cereales:10,colza:1.5},out:{aliment:12},d:'Céréales + colza → aliment'},
  laiterie:{n:'Beurrerie',e:'🧈',c:500000,up:200,in:{lait:20},out:{laitier:2.2},d:'Lait → beurre salé & fromage'},
  minoterie:{n:'Moulin à blé noir',e:'🌀',c:120000,up:40,in:{sarrasin:1.5},out:{farine:1.2},d:'Pour les galettes !'},
  cidrerie:{n:'Cidrerie',e:'🍾',c:200000,up:60,in:{pommes:4},out:{cidre:3},d:'Pommes → cidre'},
  methaniseur:{n:'Méthaniseur',e:'⚡',c:800000,up:100,in:{ensilage:40},cash:4500,need:{manut:10},d:'Ensilage → électricité'},
- eolienne:{n:'Éolienne',e:'💨',c:1500000,up:40,cash:900,d:'Selon le vent, +20 % dans le Finistère'}
+ eolienne:{n:'Éolienne',e:'💨',c:1500000,up:40,cash:900,d:'Selon le vent, +20 % dans le Finistère'},
+ moulinble:{n:'Moulin à blé',e:'🏭',c:150000,up:30,in:{ble:3},out:{farineble:2.4},d:'Blé → farine de blé'},
+ boulangerie:{n:'Boulangerie',e:'🥖',c:180000,up:50,in:{farineble:1.2},out:{pain:1},d:'Farine de blé → pain'},
+ patisserie:{n:'Biscuiterie bretonne',e:'🍰',c:300000,up:80,in:{farineble:.6,laitier:.2},out:{gateau:.6},d:'Farine + beurre salé → gâteaux bretons et kouign-amann'},
+ creperie:{n:'Crêperie',e:'🫓',c:220000,up:60,in:{farine:.5,lait:.8,oeufs:.2},out:{galettes:.8},d:'Farine de blé noir + lait + œufs → crêpes et galettes'},
+ malterie:{n:'Malterie',e:'🟤',c:200000,up:40,in:{orge:4},out:{malt:3.4},d:'Orge → malt'},
+ brasserie:{n:'Brasserie',e:'🍺',c:350000,up:80,in:{malt:1},out:{biere:1.5},d:'Malt → bière bretonne'},
+ huilerie:{n:'Huilerie',e:'🫙',c:250000,up:50,in:{colza:2},out:{huile:.8,aliment:1.1},d:'Colza → huile + tourteau (aliment bétail)'},
+ flocons:{n:"Usine de flocons d'avoine",e:'🥣',c:180000,up:40,in:{avoine:2},out:{flocons:1.6},d:"Avoine → flocons d'avoine"},
+ fromagerie:{n:'Fromagerie de chèvre',e:'🧀',c:150000,up:30,in:{laitchevre:1},out:{chevre:.12},d:'Lait de chèvre → fromage de chèvre'}
 };
 // ÉQUILIBRAGE : un cycle de 20 s/ha ne vaut pas une année réelle -> tous les flux (récoltes, semences, engrais, carburant,
 // élevage, usines) sont divisés par 3. Les prix d'achat (terres, bâtiments, matériel, animaux) ne changent pas.
@@ -231,7 +251,9 @@ const sc=o=>{for(const k in o)o[k]*=ECO};
 for(const a in ANIMALS){sc(ANIMALS[a].in);sc(ANIMALS[a].out)}
 for(const b in BUILD){const B=BUILD[b];if(B.in)sc(B.in);if(B.out)sc(B.out);if(B.cash)B.cash*=ECO}
 const FUEL=.2*ECO;
-const ORDER=['usine','minoterie','cidrerie','laiterie','methaniseur','eolienne'];
+const ORDER=['usine','huilerie','moulinble','minoterie','malterie','flocons','cidrerie','laiterie','fromagerie','boulangerie','patisserie','creperie','brasserie','methaniseur','eolienne','rucher'];
+const BGRP=[['Stockage',['silo','silens','hangar']],['Élevage',['etable','porcherie','poulailler','bergerie','chevrerie','haras','rucher']],['Céréales & graines',['usine','moulinble','boulangerie','patisserie','malterie','brasserie','huilerie','flocons']],['Lait, fruits & spécialités',['laiterie','fromagerie','minoterie','creperie','cidrerie']],['Énergie',['methaniseur','eolienne']]];
+const CEREALES=['ble','orge','mais','avoine'];
 const MCAT={trac:'Tracteurs',sol:'Travail du sol',semis:'Semis & plantation',soin:'Fertilisation',moisson:'Moisson',ensil:'Ensilage',fourrage:'Fauche & fourrage',arrach:'Patates, légumes, pommes',transport:'Transport',elevage:'Élevage'};
 // cap = ha/min ; req = puissance mini du tracteur
 const MACH={
@@ -306,15 +328,15 @@ const MACH={
  telesc:{n:'Télescopique',cat:'elevage',roles:['manut'],self:1,c:110000}
 };
 const CITIES=[
- {id:'brest',n:'Brest',lon:-4.486,lat:48.39,b:{ble:8,orge:8,mais:6,colza:6},d:'Port céréalier'},
- {id:'stpol',n:'Saint-Pol-de-Léon',lon:-3.985,lat:48.685,b:{choufleur:14,pdt:10},d:'Cadran légumier du Léon'},
- {id:'quimper',n:'Quimper',lon:-4.10,lat:47.996,b:{cidre:12,farine:10,pommes:4},d:'Cornouaille'},
- {id:'lorient',n:'Lorient',lon:-3.37,lat:47.75,b:{aliment:6,colza:5,pdt:4},d:'Port de commerce'},
- {id:'stbrieuc',n:'Saint-Brieuc',lon:-2.76,lat:48.51,b:{porcs:9,oeufs:8,aliment:5},d:'Marché du porc breton'},
- {id:'pontivy',n:'Pontivy',lon:-2.96,lat:48.07,b:{lait:6,ensilage:15,aliment:6},d:'Centre Bretagne, élevage'},
- {id:'vannes',n:'Vannes',lon:-2.76,lat:47.66,b:{laitier:7,pommes:8,cidre:5},d:'Golfe du Morbihan'},
- {id:'rennes',n:'Rennes',lon:-1.68,lat:48.11,b:{laitier:10,lait:4,farine:6,porcs:3,oeufs:5},d:'Marché de gros'},
- {id:'stmalo',n:'Saint-Malo',lon:-2.0,lat:48.645,b:{ble:5,pdt:8,choufleur:6,cidre:4,agneau:12},d:"Port, agneau de pré-salé"}
+ {id:'brest',n:'Brest',lon:-4.486,lat:48.39,b:{biere:6,poulain:8,ble:8,orge:8,mais:6,colza:6},d:'Port céréalier'},
+ {id:'stpol',n:'Saint-Pol-de-Léon',lon:-3.985,lat:48.685,b:{miel:4,choufleur:14,pdt:10},d:'Cadran légumier du Léon'},
+ {id:'quimper',n:'Quimper',lon:-4.10,lat:47.996,b:{galettes:12,gateau:8,cidre:12,farine:10,pommes:4},d:'Cornouaille'},
+ {id:'lorient',n:'Lorient',lon:-3.37,lat:47.75,b:{biere:8,huile:5,aliment:6,colza:5,pdt:4},d:'Port de commerce'},
+ {id:'stbrieuc',n:'Saint-Brieuc',lon:-2.76,lat:48.51,b:{flocons:6,porcs:9,oeufs:8,aliment:5},d:'Marché du porc breton'},
+ {id:'pontivy',n:'Pontivy',lon:-2.96,lat:48.07,b:{poulain:10,laine:8,lait:6,ensilage:15,aliment:6},d:'Centre Bretagne, élevage'},
+ {id:'vannes',n:'Vannes',lon:-2.76,lat:47.66,b:{miel:10,chevre:8,laitier:7,pommes:8,cidre:5},d:'Golfe du Morbihan'},
+ {id:'rennes',n:'Rennes',lon:-1.68,lat:48.11,b:{pain:10,farineble:6,gateau:6,laitier:10,lait:4,farine:6,porcs:3,oeufs:5},d:'Marché de gros'},
+ {id:'stmalo',n:'Saint-Malo',lon:-2.0,lat:48.645,b:{gateau:8,galettes:6,ble:5,pdt:8,choufleur:6,cidre:4,agneau:12},d:"Port, agneau de pré-salé"}
 ];
 const DEPTS=[
  {n:'Finistère',lon:-4.10,lat:48.0,col:'#cfe2b0',lab:[-4.25,48.22]},
@@ -340,9 +362,9 @@ function bestCity(p){let b=null,bv=0;CITIES.forEach(c=>{const v=price(p,c.id);if
 const SOILS={
  limon:{n:'Limon profond',col:'#c9b27c',d:"Terre profonde et fertile qui garde bien l'eau. Bonne pour presque tout.",m:{ble:1.08,colza:1.05,mais:1.05,maisens:1.05,verger:1.05}},
  leon:{n:'Limon du Léon',col:'#e3c06a',d:"Terre légère et douce de la « ceinture dorée », réchauffée par la mer. Idéale pour les légumes.",m:{pdt:1.25,choufleur:1.3,ble:1.03,sarrasin:.95}},
- granit:{n:'Sol granitique',col:'#b98f8a',d:"Sableux, acide et peu profond. Le blé noir et l'herbe s'y plaisent, le maïs et le colza beaucoup moins.",m:{sarrasin:1.2,prairie:1.1,orge:1.02,ble:.9,mais:.82,maisens:.88,colza:.85,pdt:.92,choufleur:.85}},
- schiste:{n:'Sol schisteux',col:'#9aa7a0',d:"Terre moyenne qui sèche vite l'été. Correcte pour les céréales d'hiver et les pommiers, plus juste pour le maïs.",m:{orge:1.08,verger:1.1,ble:1,mais:.9,maisens:.92,pdt:.9,choufleur:.9}},
- humide:{n:'Sol humide de vallée',col:'#7fa3b8',d:"Reste gorgé d'eau une bonne partie de l'année. Parfait pour l'herbe, difficile pour les cultures.",m:{prairie:1.3,maisens:.9,ble:.82,orge:.85,colza:.8,mais:.85,pdt:.75,choufleur:.85,sarrasin:.9,verger:.85}}
+ granit:{n:'Sol granitique',col:'#b98f8a',d:"Sableux, acide et peu profond. Le blé noir et l'herbe s'y plaisent, le maïs et le colza beaucoup moins.",m:{avoine:1.12,sarrasin:1.2,prairie:1.1,orge:1.02,ble:.9,mais:.82,maisens:.88,colza:.85,pdt:.92,choufleur:.85}},
+ schiste:{n:'Sol schisteux',col:'#9aa7a0',d:"Terre moyenne qui sèche vite l'été. Correcte pour les céréales d'hiver et les pommiers, plus juste pour le maïs.",m:{avoine:1.05,orge:1.08,verger:1.1,ble:1,mais:.9,maisens:.92,pdt:.9,choufleur:.9}},
+ humide:{n:'Sol humide de vallée',col:'#7fa3b8',d:"Reste gorgé d'eau une bonne partie de l'année. Parfait pour l'herbe, difficile pour les cultures.",m:{avoine:.97,prairie:1.3,maisens:.9,ble:.82,orge:.85,colza:.8,mais:.85,pdt:.75,choufleur:.85,sarrasin:.9,verger:.85}}
 };
 const soilM=(p,crop)=>(SOILS[p.soil].m[crop]||1);
 const yieldPct=(p,crop)=>Math.round(p.q*soilM(p,crop)*100);
@@ -531,16 +553,18 @@ function events(t){
 // buy = produits qu'on a le droit d'acheter s'il en manque (seulement l'aliment des animaux, si l'option est cochée)
 function feed(inputs,mult,dt,t,buy){
   let ratio=1;const canBuy=k=>buy&&buy.includes(k);
-  for(const k in inputs){if(canBuy(k))continue;const n=inputs[k]*mult*dt;const have=k==='cereales'?S.stock.ble+S.stock.orge+S.stock.mais:S.stock[k];ratio=Math.min(ratio,n>0?have/n:1)}
+  for(const k in inputs){if(canBuy(k))continue;const n=inputs[k]*mult*dt;const have=k==='cereales'?CEREALES.reduce((a,p)=>a+S.stock[p],0):S.stock[k];ratio=Math.min(ratio,n>0?have/n:1)}
   ratio=Math.max(0,Math.min(1,ratio));if(ratio<1e-6)ratio=0;
   for(const k in inputs){const n=inputs[k]*mult*dt*ratio;if(n<=0)continue;
-    if(k==='cereales'){const pool=['ble','orge','mais'];const tot=pool.reduce((a,p)=>a+S.stock[p],0);const take=Math.min(tot,n);pool.forEach(p=>{S.stock[p]=Math.max(0,S.stock[p]-(tot?S.stock[p]/tot*take:0))})}
+    if(k==='cereales'){const pool=CEREALES;const tot=pool.reduce((a,p)=>a+S.stock[p],0);const take=Math.min(tot,n);pool.forEach(p=>{S.stock[p]=Math.max(0,S.stock[p]-(tot?S.stock[p]/tot*take:0))})}
     else{const have=S.stock[k];if(have>=n)S.stock[k]-=n;else{S.stock[k]=0;if(canBuy(k))spend((n-have)*price(k,null,t)*1.3,t)}}}
   return ratio}
+const flowerBoost=()=>Math.min(3,1+.4*fields().filter(id=>{const o=S.own[id];return['colza','sarrasin','prairie','verger'].includes(o.crop)&&['grow','ready'].includes(o.st)}).length);
 function continuous(dt,t){
   if(dt<=0)return;
   for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];if(needMissing(A.b).length){S.last['a_'+a]=0;continue}let r0=1;for(const k in A.out){const need=A.out[k]*n*dt;if(need>0)r0=Math.min(r0,freeIn(PRODUCTS[k].cat)/need)}r0=Math.max(0,r0);const r=r0>0?feed(A.in,n*r0,dt,t,S.autobuy?['aliment']:null)*r0:0;S.full=S.full||r0<1;for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
   for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=bdef(b,id);let r=1,r0=1;if(B.out)for(const k in B.out){const need=B.out[k]*dt;if(need>0)r0=Math.min(r0,freeIn(PRODUCTS[k].cat)/need)}r0=Math.max(0,r0);if(r0<1)S.full=1;if(needMissing(b).length||r0<=0)r=0;else if(B.in)r=feed(B.in,r0,dt,t,null)*r0;else r=r0;if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
+    if(b==='rucher'){const k=flowerBoost();for(const p in B.out)S.stock[p]+=B.out[p]*dt*r*(k-1)}
     if(B.cash){let c=B.cash*dt*r;if(b==='eolienne')c*=wxAt(t).v*(BYID[id].dept===0?1.2:1);earn(c,t)}S.last[id]=r}
   let up=0;for(const id of owned()){const o=S.own[id];up+=.2*BYID[id].ha;if(o.b)up+=bdef(o.b,id).up}
   for(const m of S.mach)up+=MACH[m.k].c*.00004;
@@ -711,8 +735,9 @@ function renderSheet(){
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=bdef(o.b,sel);
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
+        if(o.b==='rucher')h+=`<div class="need ok">🌼 Bonus fleurs : ×${fmt1(flowerBoost())} (champs de colza, blé noir, prairie ou verger en pousse)</div>`;
         if(B.hold)for(const a in B.hold){const A=ANIMALS[a];h+=`<div class="kv"><span>${A.e} ${A.n}s</span><span>${fmt(S.anim[a])} / ${fmt(room(a))} places</span></div><button class="big acc sm" data-goshop="anim" style="margin-top:8px">Acheter des animaux</button>`}
-        if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=k==='cereales'?S.stock.ble+S.stock.orge+S.stock.mais:S.stock[k];const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${fmt1(v)} t/min</div>`}).join('');
+        if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=k==='cereales'?CEREALES.reduce((a,p)=>a+S.stock[p],0):S.stock[k];const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs, avoine)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${fmt1(v)} t/min</div>`}).join('');
         const r=S.last[sel];if(B.in||B.cash)h+=`<div class="sub" style="margin-top:8px">Fonctionnement</div><div class="bar"><i class="${r!=null&&r<1?'warn':''}" style="width:${r==null?0:Math.round(r*100)}%"></i></div><div class="sub">${r==null?'Démarre dans un instant':r<=0?'⛔ À l\'arrêt : rien à transformer':Math.round(r*100)+' %'+(r<1?' — pas assez de matières premières':'')}</div>`;
         h+=`<div class="kv" style="margin-top:8px"><span>Entretien</span><span>${eur(B.up)}/min</span>${B.cash?`<span>Électricité</span><span>${eur(B.cash)}/min</span>`:''}${B.in?`<span>Consomme</span><span>${Object.entries(B.in).map(([k,v])=>fmt1(v)+' t/min '+(k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase())).join(', ')}</span>`:''}${B.out?`<span>Produit</span><span>${Object.entries(B.out).map(([k,v])=>fmt1(v)+' t/min '+PRODUCTS[k].n.toLowerCase()).join(', ')}</span>`:''}${B.cap?`<span>Capacité</span><span>${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}</span>`:''}</div>`;
         if(B.need){const mm=needMissing(o.b);h+=`<h3>Matériel nécessaire</h3><ul class="ops">${Object.keys(B.need).map(r=>`<li><span>${cap1(ROLE_N[r])}</span>${hasRole(r)?'<span class="up">✓</span>':`<button class="big sm" data-gomach="${roleCat(r)}">À acheter</button>`}</li>`).join('')}</ul>${mm.length?`<div class="blk">⚠️ Production à l'arrêt : il manque ${mm.map(r=>ROLE_N[r]).join(', ')}</div>`:''}`}
@@ -743,7 +768,7 @@ function renderSheet(){
         if(pend&&pend.id===sel)h+=planBox();
         if(o.st==='tilled'&&!(pend&&pend.id===sel))h+=`<h3>Choisir quoi semer</h3><div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`;
         if(o.st==='grow')h+=`<div class="row" style="margin-top:12px"><button class="big ghost sm" data-confirm="destroy">Détruire la culture</button></div>`;
-        if(['empty','tilled'].includes(o.st))h+=`<h3>Ou construire</h3><div class="sub">La taille du bâtiment suit celle du champ : ${BYID[sel].ha} ha → ×${fmt1(bsc(sel))} par rapport à un champ de 20 ha (prix, capacité, production).</div><div class="grid">${Object.keys(BUILD).map(b=>bldOpt(b,sel)).join('')}</div>`;
+        if(['empty','tilled'].includes(o.st))h+=`<h3>Ou construire</h3><div class="sub">La taille du bâtiment suit celle du champ : ${BYID[sel].ha} ha → ×${fmt1(bsc(sel))} par rapport à un champ de 20 ha (prix, capacité, production).</div>${BGRP.map(([g,bs])=>`<div class="sub" style="margin:10px 0 4px"><b>${g}</b></div><div class="grid">${bs.map(b=>bldOpt(b,sel)).join('')}</div>`).join('')}`;
       }
       if(o&&!o.b)h+=`<details class="soil"><summary>🟫 Le sol : ${SOILS[c.soil].n.toLowerCase()} · ${Math.round(c.q*100)} %</summary>${soilBox(c)}</details>`;
       if(o)h+=`<div class="row" style="margin-top:16px"><button class="big ghost" data-confirm="sell">Revendre (${eur(c.price*.9+(o.b?bdef(o.b,sel).c*.4:0))})</button></div>`;
