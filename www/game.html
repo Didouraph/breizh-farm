@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612130150">
+<meta name="bf-version" content="202612130200">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -86,6 +86,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .need.ko{color:var(--red)}.need.ok{color:var(--ok)}
 .plan{border:2px solid var(--acc);border-radius:14px;padding:2px 12px 12px;margin-top:12px}
 .blk{color:var(--red);font-size:14px;font-weight:700;margin:6px 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:3px;margin:10px 0 4px}
+.seg button{min-height:40px;border-radius:9px;font-weight:800;font-size:14px}.seg button.on{background:var(--ink);color:var(--paper)}
+.pick{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);margin:4px 0}
+.pick select{flex:1;font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:10px;padding:8px;min-height:44px}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;padding:6px 0}
 .tog input{width:22px;height:22px;accent-color:var(--ok);flex:none}
 textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--paper);padding:8px}
@@ -607,6 +611,7 @@ $('#view').onclick=()=>{viewMode=(viewMode+1)%VIEWS.length;$('#view').textConten
 window.addEventListener('resize',setVB);
 
 // ================= INTERFACE =================
+let mktMode='prod',mktSel={};
 let tab='carte',mktCity='brest',mcat='trac',scat='seed',pend=null;
 const sheet=$('#sheet');
 function select(id){if(id!==sel)pend=null;sel=id;$('#hint').hidden=true;setTab('carte');paintCells()}
@@ -685,11 +690,22 @@ function renderSheet(){
       if(o)h+=`<div class="row" style="margin-top:16px"><button class="big ghost" data-confirm="sell">Revendre (${eur(c.price*.9+(o.b?BUILD[o.b].c*.4:0))})</button></div>`;
     }
   }
-  else if(tab==='marche'){const city=CITIES.find(c=>c.id===mktCity);const nxt=(Math.floor(t/PSLOT)+1)*PSLOT;
-    h+=`<h2>Marché de ${esc(city.n)}</h2><div class="sub">${esc(city.d)} · €/t · nouvelle cotation dans <b data-cd="${nxt}"></b></div><div class="chips" style="margin-top:8px">${CITIES.map(c=>`<button data-city="${c.id}" class="${c.id===mktCity?'on':''}">${esc(c.n)}</button>`).join('')}</div>`;
-    const ps=Object.keys(PRODUCTS).sort((a,b)=>(S.stock[b]>=.05)-(S.stock[a]>=.05));
-    h+=ps.map(p=>{const v=price(p,mktCity),d=pf(p,t)-pf(p,t-PSLOT),[bc,bv]=bestCity(p),has=S.stock[p]>=.05;const trend=d>.01?'<span class="up">▲</span>':d<-.01?'<span class="dn">▼</span>':'';
-      return`<div class="prod"${has?'':' style="opacity:.55"'}><div><b>${PRODUCTS[p].e} ${PRODUCTS[p].n}</b><div class="sub">Stock ${fmt1(S.stock[p])} t${bc.id!==mktCity?` · mieux à ${esc(bc.n)} (${fmt(bv)})`:' · meilleur prix ✓'}</div></div><div style="text-align:right"><b>${fmt(v)} ${trend}</b><div class="sub">${has?eur(S.stock[p]*v):''}</div></div>${has?`<div class="acts"><button data-sell="${p}" data-f=".25">25 %</button><button data-sell="${p}" data-f=".5">50 %</button><button data-sell="${p}" data-f="1">Tout vendre</button></div>`:''}</div>`}).join('');
+  else if(tab==='marche'){const nxt=(Math.floor(t/PSLOT)+1)*PSLOT;
+    const trend=p=>{const d=pf(p,t)-pf(p,t-PSLOT);return d>.01?'<span class="up">▲</span>':d<-.01?'<span class="dn">▼</span>':''};
+    h+=`<h2>Marché</h2><div class="sub">Prix en €/t · nouvelle cotation dans <b data-cd="${nxt}"></b></div>
+      <div class="seg"><button data-mm="prod" class="${mktMode==='prod'?'on':''}">Vendre mes produits</button><button data-mm="ville" class="${mktMode==='ville'?'on':''}">Prix par ville</button></div>`;
+    if(mktMode==='prod'){
+      const ps=Object.keys(PRODUCTS).filter(p=>S.stock[p]>=.05);
+      if(!ps.length)h+=`<p class="sub">Rien à vendre pour l'instant : tes récoltes et productions apparaîtront ici.</p>`;
+      h+=ps.map(p=>{const list=CITIES.map(c=>[c,price(p,c.id)]).sort((a,b)=>b[1]-a[1]);const cid=mktSel[p]&&CITIES.some(c=>c.id===mktSel[p])?mktSel[p]:list[0][0].id;const v=price(p,cid),q=S.stock[p];
+        return`<div class="prod"><div><b>${PRODUCTS[p].e} ${PRODUCTS[p].n}</b> ${trend(p)}<div class="sub">Stock : ${fmt1(q)} t</div></div><div style="text-align:right"><b>${eur(q*v)}</b><div class="sub">${fmt(v)} €/t</div></div>
+          <label class="pick"><span>Vendre à</span><select data-pcity="${p}">${list.map(([c,pv],k)=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.n)} — ${fmt(pv)} €/t${k===0?' ★ meilleur':''}</option>`).join('')}</select></label>
+          <div class="acts"><button data-sell="${p}" data-c="${cid}" data-f=".25">25 %</button><button data-sell="${p}" data-c="${cid}" data-f=".5">50 %</button><button data-sell="${p}" data-c="${cid}" data-f="1">Tout vendre</button></div></div>`}).join('');
+    }else{const city=CITIES.find(c=>c.id===mktCity);
+      h+=`<label class="pick"><span>Ville</span><select id="citySel">${CITIES.map(c=>`<option value="${c.id}" ${c.id===mktCity?'selected':''}>${esc(c.n)} — ${esc(c.d)}</option>`).join('')}</select></label>`;
+      const ps=Object.keys(PRODUCTS).sort((a,b)=>(S.stock[b]>=.05)-(S.stock[a]>=.05));
+      h+=ps.map(p=>{const v=price(p,mktCity),[bc,bv]=bestCity(p),has=S.stock[p]>=.05;
+        return`<div class="prod"${has?'':' style="opacity:.55"'}><div><b>${PRODUCTS[p].e} ${PRODUCTS[p].n}</b><div class="sub">Stock ${fmt1(S.stock[p])} t${bc.id!==mktCity?` · mieux à ${esc(bc.n)} (${fmt(bv)})`:' · meilleur prix ✓'}</div></div><div style="text-align:right"><b>${fmt(v)} ${trend(p)}</b><div class="sub">${has?eur(S.stock[p]*v):''}</div></div>${has?`<div class="acts"><button data-sell="${p}" data-c="${mktCity}" data-f=".25">25 %</button><button data-sell="${p}" data-c="${mktCity}" data-f=".5">50 %</button><button data-sell="${p}" data-c="${mktCity}" data-f="1">Tout vendre</button></div>`:''}</div>`}).join('')}
   }
   else if(tab==='magasin'){
     h+=`<h2>Magasin</h2><div class="sub">Les champs s'achètent sur la carte, les bâtiments sur tes champs, le matériel à la concession.</div><div class="chips" style="margin-top:8px">${[['seed','Semences'],['intrants','Engrais & aliment'],['anim','Animaux']].map(([k,n])=>`<button data-scat="${k}" class="${k===scat?'on':''}">${n}</button>`).join('')}</div>`;
@@ -728,6 +744,7 @@ function renderSheet(){
   sheet.innerHTML=h;tickUI();
 }
 const code=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+sheet.addEventListener('change',e=>{const t=e.target;if(t.dataset.pcity){mktSel[t.dataset.pcity]=t.value;renderSheet()}else if(t.id==='citySel'){mktCity=t.value;renderSheet()}});
 sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!t)return;
   if(t.id==='close'){if(tab==='carte'){sel=null;paintCells();renderSheet()}else setTab('carte');return}
   if(t.id==='buy')return buyLand(sel);
@@ -757,7 +774,8 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(d.mbuy)return buyMach(d.mbuy);
   if(d.msell){if(!d.ok){d.ok=1;t.textContent='Confirmer ?';return}return sellMach(+d.msell)}
   if(d.gomkt){mktCity=d.gomkt;setTab('marche');return}
-  if(d.sell)return sellProd(d.sell,mktCity,+d.f);
+  if(d.mm){mktMode=d.mm;renderSheet();return}
+  if(d.sell)return sellProd(d.sell,d.c||mktCity,+d.f);
   if(d.confirm){if(!d.ok){d.ok=1;t.textContent='Confirmer ?';return}
     if(d.confirm==='sell'){sellLand(sel);sel=null;paintCells();renderSheet()}
     if(d.confirm==='demolish')demolish(sel);
