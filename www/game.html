@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612131945">
+<meta name="bf-version" content="202612132345">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -720,8 +720,9 @@ function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[i
   else h+=`<div class="need ko" style="margin-top:8px"><span><b>Il manque :</b> ${P.map(x=>esc(x.txt)).join(', ')}</span></div>`;
   h+=`<div class="row" style="margin-top:10px"><button class="big acc" id="go" ${P.length?'disabled':''}>${{till:'Lancer le labour',sow:'Lancer le semis',fert:"Lancer l'épandage",harv:'Lancer la récolte'}[kind]}</button>${kind==='sow'||kind==='fert'?'<button class="big ghost" id="pcancel">Annuler</button>':''}</div></div>`;
   return h}
-function bldOpt(b,id){const B=bdef(b,id);const L=(o,u)=>Object.entries(o).map(([k,v])=>`${fmt1(v)}${u} ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + ');
-  const what=B.cap?`Capacité ${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}`:B.hold?Object.entries(B.hold).map(([a,v])=>`${fmt(v)} places ${ANIMALS[a].e}`).join(''):B.in?`${L(B.in,' t')} → ${B.out?L(B.out,' t'):eur(B.cash)} /min`:B.cash?`${eur(B.cash)}/min d'électricité`:esc(B.d);
+const rate=t=>{const kg=t*1000;return t>=1?fmt1(t)+' t/min':kg>=1?fmt1(kg)+' kg/min':kg*60>=.1?fmt1(kg*60)+' kg/h':'≈ 0'};
+function bldOpt(b,id){const B=bdef(b,id);const L=(o,u)=>Object.entries(o).map(([k,v])=>`${rate(v).replace('≈ 0','très peu')} ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + ');
+  const what=B.cap?`Capacité ${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}`:B.hold?Object.entries(B.hold).map(([a,v])=>`${fmt(v)} places ${ANIMALS[a].e}`).join(''):B.in?`${L(B.in)} → ${B.out?L(B.out):eur(B.cash)+'/min'}`:B.out?`${L(B.out)}`:B.cash?`${eur(B.cash)}/min d'électricité`:esc(B.d);
   return`<button class="opt${S.money<B.c?' dim':''}" data-build="${b}"><strong>${B.e} ${B.n}</strong>${eur(B.c)}<br>${what}</button>`}
 function machSpec(d){const r=[];if(d.hp)r.push(d.hp+' ch');if(d.self)r.push('automoteur');else if(d.att)r.push('se monte sur '+(d.att==='ensileuse'?'ensileuse':'moissonneuse'));else if(d.req)r.push('tracteur ≥ '+d.req+' ch');if(d.cap)r.push(fmt1(d.cap)+' ha/min');if(d.roles)r.push(d.roles.map(x=>ROLE_N[x]).join(' / '));return r.join(' · ')}
 function renderSheet(){
@@ -737,9 +738,9 @@ function renderSheet(){
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
         if(o.b==='rucher')h+=`<div class="need ok">🌼 Bonus fleurs : ×${fmt1(flowerBoost())} (champs de colza, blé noir, prairie ou verger en pousse)</div>`;
         if(B.hold)for(const a in B.hold){const A=ANIMALS[a];h+=`<div class="kv"><span>${A.e} ${A.n}s</span><span>${fmt(S.anim[a])} / ${fmt(room(a))} places</span></div><button class="big acc sm" data-goshop="anim" style="margin-top:8px">Acheter des animaux</button>`}
-        if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=k==='cereales'?CEREALES.reduce((a,p)=>a+S.stock[p],0):S.stock[k];const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs, avoine)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${fmt1(v)} t/min</div>`}).join('');
+        if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=k==='cereales'?CEREALES.reduce((a,p)=>a+S.stock[p],0):S.stock[k];const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs, avoine)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${rate(v)}</div>`}).join('');
         const r=S.last[sel];if(B.in||B.cash)h+=`<div class="sub" style="margin-top:8px">Fonctionnement</div><div class="bar"><i class="${r!=null&&r<1?'warn':''}" style="width:${r==null?0:Math.round(r*100)}%"></i></div><div class="sub">${r==null?'Démarre dans un instant':r<=0?'⛔ À l\'arrêt : rien à transformer':Math.round(r*100)+' %'+(r<1?' — pas assez de matières premières':'')}</div>`;
-        h+=`<div class="kv" style="margin-top:8px"><span>Entretien</span><span>${eur(B.up)}/min</span>${B.cash?`<span>Électricité</span><span>${eur(B.cash)}/min</span>`:''}${B.in?`<span>Consomme</span><span>${Object.entries(B.in).map(([k,v])=>fmt1(v)+' t/min '+(k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase())).join(', ')}</span>`:''}${B.out?`<span>Produit</span><span>${Object.entries(B.out).map(([k,v])=>fmt1(v)+' t/min '+PRODUCTS[k].n.toLowerCase()).join(', ')}</span>`:''}${B.cap?`<span>Capacité</span><span>${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}</span>`:''}</div>`;
+        h+=`<div class="kv" style="margin-top:8px"><span>Entretien</span><span>${eur(B.up)}/min</span>${B.cash?`<span>Électricité</span><span>${eur(B.cash)}/min</span>`:''}${B.in?`<span>Consomme</span><span>${Object.entries(B.in).map(([k,v])=>rate(v)+' '+(k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase())).join(', ')}</span>`:''}${B.out?`<span>Produit</span><span>${Object.entries(B.out).map(([k,v])=>rate(v*(o.b==='rucher'?flowerBoost():1))+' '+PRODUCTS[k].n.toLowerCase()).join(', ')}</span>`:''}${B.cap?`<span>Capacité</span><span>${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}</span>`:''}</div>`;
         if(B.need){const mm=needMissing(o.b);h+=`<h3>Matériel nécessaire</h3><ul class="ops">${Object.keys(B.need).map(r=>`<li><span>${cap1(ROLE_N[r])}</span>${hasRole(r)?'<span class="up">✓</span>':`<button class="big sm" data-gomach="${roleCat(r)}">À acheter</button>`}</li>`).join('')}</ul>${mm.length?`<div class="blk">⚠️ Production à l'arrêt : il manque ${mm.map(r=>ROLE_N[r]).join(', ')}</div>`:''}`}
         h+=`<div class="row" style="margin-top:14px"><button class="big red" data-confirm="demolish">Démolir (+${eur(B.c*.4)})</button></div>`}
       else{
