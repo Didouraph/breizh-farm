@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612122045">
+<meta name="bf-version" content="202612130115">
 <title>Breizh Farm Manager</title>
-<meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 1 minute à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
+<meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 3 minutes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
 :root{color-scheme:light dark;--sea:light-dark(#8fc1d4,#173947);--sea2:light-dark(#6fa9c0,#0f2b37);--ink:light-dark(#10242e,#eef3f1);--paper:light-dark(#fbf8f0,#13202a);--card:light-dark(#ffffff,#1b2b36);--line:light-dark(#e3ddcf,#2b3d49);--mut:light-dark(#5d6b70,#9fb0b6);--top:#10242e;--acc:#ffc928;--red:#e5533d;--ok:#2f8f4e}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -97,7 +97,7 @@ textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);
 </style>
 <div id="app">
   <header id="top">
-    <h1>Breizh Farm <small id="sub">temps réel · 1 ha = 1 min</small></h1>
+    <h1>Breizh Farm <small id="sub">temps réel · 1 ha = 3 min</small></h1>
     <span class="pill" id="wx">⛅</span>
     <span class="pill" id="money">0 €</span>
   </header>
@@ -123,7 +123,7 @@ textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);
   <h2>Breizh Farm Manager</h2>
   <div class="sub">Ta ferme en temps réel, de Brest à Rennes.</div>
   <ul>
-    <li><b>Un champ t'est offert</b> pour démarrer. Achètes-en d'autres sur la carte : chaque terrain a son type de sol, qui favorise certaines cultures. Chaque hectare met <b>1 minute</b> à pousser : un champ de 20 ha pousse en 20 min.</li>
+    <li><b>Un champ t'est offert</b> pour démarrer. Achètes-en d'autres sur la carte : chaque terrain a son type de sol, qui favorise certaines cultures. Chaque hectare met <b>3 minutes</b> à pousser : un champ de 20 ha pousse en 1 h.</li>
     <li><b>Achète semences et engrais</b> au magasin : rien n'est acheté à ta place (l'engrais donne +25 % de récolte).</li>
     <li><b>Tracteurs et outils</b> : pour semer ou récolter, tu choisis ton tracteur et tes outils. S'il manque quelque chose, le jeu te dit quoi.</li>
     <li><b>Animaux</b> : vaches, truies, poules, brebis, dans leurs bâtiments.</li>
@@ -180,7 +180,7 @@ const OPS={
  pommes:{n:'Ramassage des pommes',roles:['ramasseuse'],eta:250}
 };
 const ROLE_N={sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'autochargeuse ou presse',becmais:'bec à maïs (pour ensileuse)',pickup:'pick-up à herbe (pour ensileuse)',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
-// seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 1 min)
+// seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 3 min)
 const CROPS={
  ble:{n:'Blé tendre',y:7.5,seed:140,out:'ble',col:'#e0b94a',e:'🌾',sop:'semis',hv:'moisson'},
  orge:{n:"Orge",y:6.8,seed:120,out:'orge',col:'#c9a35e',e:'🌾',sop:'semis',hv:'moisson'},
@@ -442,7 +442,10 @@ function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=j
     if(fert){const ne=p.ha*ENGRAIS.dose;if(S.engrais<ne-1e-6)P.push({txt:`${fmt1(ne-S.engrais)} t d'engrais`})}}
   return P}
 // au semis les outils passent l'un après l'autre ; à la récolte, les machines travaillent ensemble
-const jobDur=(kind,ms,ha)=>(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN;
+// temps de pousse et de travail : ×3, avec un minimum pour les tout petits champs
+const GROW=3,WORK=3,MINGROW=10*MIN,MINWORK=2*MIN;
+const growMs=(ha,k=1)=>Math.max(MINGROW,ha*GROW*MIN*k);
+const jobDur=(kind,ms,ha)=>Math.max(MINWORK,WORK*(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN);
 function launch(id,kind,crop,fert,plan,t){const o=S.own[id],p=BYID[id];
   const P=problems(id,kind,crop,fert,plan,t);if(P.length)return P;
   const{ops}=jobOf(crop,kind,fert,plan.meth);const ms=Object.values(plan.tools).map(mById);
@@ -460,7 +463,7 @@ function finishHarvest(id,e){
   const wm=cr.perm&&cr.out==='ensilage'?w.g:w.m;
   const q=cr.y*p.ha*p.q*soilM(p,o.crop)*(o.fertOk?1.25:1)*wm*(.92+hash(e,p.cx)*.16);
   S.stock[cr.out]+=q;o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${PRODUCTS[cr.out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
-  if(cr.perm){o.st='grow';o.start=e;o.until=e+p.ha*MIN}
+  if(cr.perm){o.st='grow';o.start=e;o.until=e+growMs(p.ha)}
   else{o.st='empty';o.until=null;o.fertOk=false;o.wantSow=true}
   dirty=true}
 // ================= SIMULATION =================
@@ -470,7 +473,7 @@ function events(t){
     const ids=fields().filter(id=>S.own[id].crop).sort((a,b)=>(S.own[a].until||0)-(S.own[b].until||0));
     for(const id of ids){const o=S.own[id];
       if(o.until&&o.until<=t){const e=o.until;changed=true;dirty=true;
-        if(o.st==='sowing'){o.st='grow';o.start=e;o.until=e+BYID[id].ha*MIN*(CROPS[o.crop].est||1)}
+        if(o.st==='sowing'){o.st='grow';o.start=e;o.until=e+growMs(BYID[id].ha,CROPS[o.crop].est||1)}
         else if(o.st==='grow'){o.st='ready';o.until=null;if(o.auto)tryAuto(id,'harv',e)}
         else if(o.st==='harv'){finishHarvest(id,e);if(o.auto&&o.st==='empty')tryAuto(id,'sow',e)}
       }else if(o.auto&&!o.until){
@@ -614,7 +617,7 @@ function soilBox(c){const S0=SOILS[c.soil];const ranks=Object.keys(CROPS).map(k=
   <div class="need ok">👍 Le mieux ici : ${good.map(([k,v])=>`${CROPS[k].e} ${CROPS[k].n.toLowerCase()} ${v} %`).join(' · ')}</div>
   ${bad.length?`<div class="need ko">👎 À éviter : ${bad.map(([k,v])=>`${CROPS[k].e} ${CROPS[k].n.toLowerCase()} ${v} %`).join(' · ')}</div>`:'<div class="need ok">Aucune culture vraiment pénalisée ici.</div>'}`}
 function cropOpt(id,k,o){const cr=CROPS[k],c=BYID[id];const y=cr.y*c.ha*c.q*soilM(c,k)*(o.fert!==false?1.25:1),yp=yieldPct(c,k);const have=S.seeds[k]||0;
-  return`<button class="opt${o.crop===k?' cur':''}" data-pick="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${c.ha*(cr.est||1)} min${cr.perm?' puis récolte toutes les '+c.ha+' min':''}<br>Rendement ici : <b class="${yp>=100?'up':yp<90?'dn':''}">${yp} %</b><br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences : ${fmt(have)} ha ✓</span>`:`<span class="dn">Semences : ${fmt(have)} / ${c.ha} ha</span>`}</button>`}
+  return`<button class="opt${o.crop===k?' cur':''}" data-pick="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${dur(growMs(c.ha,cr.est||1))}${cr.perm?' puis récolte toutes les '+dur(growMs(c.ha)):''}<br>Rendement ici : <b class="${yp>=100?'up':yp<90?'dn':''}">${yp} %</b><br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences : ${fmt(have)} ha ✓</span>`:`<span class="dn">Semences : ${fmt(have)} / ${c.ha} ha</span>`}</button>`}
 function openPlan(id,kind,crop){const o=S.own[id];const fert=kind==='sow'?o.fert!==false:false;pend={id,kind,crop,fert,plan:autoPlan(jobOf(crop,kind,fert).roles,now(),(o.plan||{})[kind])};renderSheet()}
 function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[id],cr=CROPS[crop],t=now();
   const{ops,roles}=jobOf(crop,kind,fert,plan.meth);const P=problems(id,kind,crop,fert,plan,t);
@@ -647,7 +650,7 @@ function renderSheet(){
     h+=`<h2>${o?(o.b?BUILD[o.b].e+' '+BUILD[o.b].n:o.crop?CROPS[o.crop].e+' '+CROPS[o.crop].n:'Ton champ'):c.urban?'🏙️ '+esc(c.city.n):'Champ à vendre'}</h2><div class="sub">${DEPTS[c.dept].n} · près de ${esc(c.city.n)}${c.urban?'':' · <b>'+c.ha+' ha</b>'}</div>`;
     if(c.urban)h+=`<p>Zone urbaine — non constructible. Marché : ${esc(c.city.d)}.</p><button class="big" data-gomkt="${c.city.id}">Voir le marché</button>`;
     else{
-      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${c.ha} min</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span></div>`+soilBox(c);
+      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span></div>`+soilBox(c);
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=BUILD[o.b];
         h+=`<p>${esc(B.d)}</p>`;
