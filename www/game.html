@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612130115">
+<meta name="bf-version" content="202612130125">
 <title>Breizh Farm Manager</title>
-<meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 3 minutes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
+<meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
 :root{color-scheme:light dark;--sea:light-dark(#8fc1d4,#173947);--sea2:light-dark(#6fa9c0,#0f2b37);--ink:light-dark(#10242e,#eef3f1);--paper:light-dark(#fbf8f0,#13202a);--card:light-dark(#ffffff,#1b2b36);--line:light-dark(#e3ddcf,#2b3d49);--mut:light-dark(#5d6b70,#9fb0b6);--top:#10242e;--acc:#ffc928;--red:#e5533d;--ok:#2f8f4e}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -97,7 +97,7 @@ textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);
 </style>
 <div id="app">
   <header id="top">
-    <h1>Breizh Farm <small id="sub">temps réel · 1 ha = 3 min</small></h1>
+    <h1>Breizh Farm <small id="sub">temps réel · 1 ha = 20 s</small></h1>
     <span class="pill" id="wx">⛅</span>
     <span class="pill" id="money">0 €</span>
   </header>
@@ -123,7 +123,7 @@ textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);
   <h2>Breizh Farm Manager</h2>
   <div class="sub">Ta ferme en temps réel, de Brest à Rennes.</div>
   <ul>
-    <li><b>Un champ t'est offert</b> pour démarrer. Achètes-en d'autres sur la carte : chaque terrain a son type de sol, qui favorise certaines cultures. Chaque hectare met <b>3 minutes</b> à pousser : un champ de 20 ha pousse en 1 h.</li>
+    <li><b>Un champ t'est offert</b> pour démarrer. Achètes-en d'autres sur la carte : chaque terrain a son type de sol, qui favorise certaines cultures. Chaque hectare met <b>20 secondes</b> à pousser : un champ de 30 ha pousse en 10 min.</li>
     <li><b>Achète semences et engrais</b> au magasin : rien n'est acheté à ta place (l'engrais donne +25 % de récolte).</li>
     <li><b>Tracteurs et outils</b> : pour semer ou récolter, tu choisis ton tracteur et tes outils. S'il manque quelque chose, le jeu te dit quoi.</li>
     <li><b>Animaux</b> : vaches, truies, poules, brebis, dans leurs bâtiments.</li>
@@ -180,7 +180,7 @@ const OPS={
  pommes:{n:'Ramassage des pommes',roles:['ramasseuse'],eta:250}
 };
 const ROLE_N={sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'autochargeuse ou presse',becmais:'bec à maïs (pour ensileuse)',pickup:'pick-up à herbe (pour ensileuse)',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
-// seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 3 min)
+// seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 20 s)
 const CROPS={
  ble:{n:'Blé tendre',y:7.5,seed:140,out:'ble',col:'#e0b94a',e:'🌾',sop:'semis',hv:'moisson'},
  orge:{n:"Orge",y:6.8,seed:120,out:'orge',col:'#c9a35e',e:'🌾',sop:'semis',hv:'moisson'},
@@ -393,6 +393,8 @@ function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(con
   if(n){S.money+=v;for(const m of S.mach){m.busy=0;m.job=null}addLog(`Les champs ont été redessinés : ${n} parcelle(s) et leurs bâtiments remboursés (${eur(v)}). Rachète tes champs sur la carte !`);migr=n}}
 let migr=0,dirty=true;
 S=load();const firstRun=!S;if(!S)S=fresh();norm();
+if(!firstRun&&!S.fast3){const t=now();const cut=u=>u&&u>t?t+(u-t)/3:u;for(const id in S.own){const o=S.own[id];if(o.until&&o.until>t){o.start=t-(t-o.start)/3;o.until=cut(o.until)}}for(const m of S.mach)m.busy=cut(m.busy)}
+S.fast3=1;
 // champ offert : au début d'une partie (et une fois pour les parties déjà commencées)
 let giftId=null;
 if((S.v||3)<5||firstRun){const c=PARCELS.filter(p=>!p.urban&&!S.own[p.id]&&p.ha>=15&&p.ha<=26&&p.q>=.95&&['limon','leon','schiste'].includes(p.soil));const p=c[Math.floor(Math.random()*c.length)];
@@ -442,8 +444,8 @@ function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=j
     if(fert){const ne=p.ha*ENGRAIS.dose;if(S.engrais<ne-1e-6)P.push({txt:`${fmt1(ne-S.engrais)} t d'engrais`})}}
   return P}
 // au semis les outils passent l'un après l'autre ; à la récolte, les machines travaillent ensemble
-// temps de pousse et de travail : ×3, avec un minimum pour les tout petits champs
-const GROW=3,WORK=3,MINGROW=10*MIN,MINWORK=2*MIN;
+// temps de pousse et de travail : 3 fois plus rapides, avec un minimum pour les tout petits champs
+const GROW=1/3,WORK=1/3,MINGROW=1*MIN,MINWORK=20000;
 const growMs=(ha,k=1)=>Math.max(MINGROW,ha*GROW*MIN*k);
 const jobDur=(kind,ms,ha)=>Math.max(MINWORK,WORK*(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN);
 function launch(id,kind,crop,fert,plan,t){const o=S.own[id],p=BYID[id];
