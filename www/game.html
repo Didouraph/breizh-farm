@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612130125">
+<meta name="bf-version" content="202612130150">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -394,7 +394,7 @@ function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(con
 let migr=0,dirty=true;
 S=load();const firstRun=!S;if(!S)S=fresh();norm();
 if(!firstRun&&!S.fast3){const t=now();const cut=u=>u&&u>t?t+(u-t)/3:u;for(const id in S.own){const o=S.own[id];if(o.until&&o.until>t){o.start=t-(t-o.start)/3;o.until=cut(o.until)}}for(const m of S.mach)m.busy=cut(m.busy)}
-S.fast3=1;
+S.fast3=1;if(!S.ab2){S.autobuy=false;S.ab2=1}
 // champ offert : au début d'une partie (et une fois pour les parties déjà commencées)
 let giftId=null;
 if((S.v||3)<5||firstRun){const c=PARCELS.filter(p=>!p.urban&&!S.own[p.id]&&p.ha>=15&&p.ha<=26&&p.q>=.95&&['limon','leon','schiste'].includes(p.soil));const p=c[Math.floor(Math.random()*c.length)];
@@ -485,19 +485,20 @@ function events(t){
     }
   }
 }
-function feed(inputs,mult,dt,t){ // renvoie le ratio de fonctionnement
-  let ratio=1;
-  if(!S.autobuy)for(const k in inputs){const n=inputs[k]*mult*dt;const have=k==='cereales'?S.stock.ble+S.stock.orge+S.stock.mais:S.stock[k];ratio=Math.min(ratio,n>0?have/n:1)}
-  ratio=Math.max(0,ratio);
-  for(const k in inputs){const n=inputs[k]*mult*dt*ratio;
-    if(k==='cereales'){const pool=['ble','orge','mais'];const tot=pool.reduce((a,p)=>a+S.stock[p],0);
-      if(tot>=n)pool.forEach(p=>{S.stock[p]-=tot?S.stock[p]/tot*n:0});else{pool.forEach(p=>S.stock[p]=0);spend((n-tot)*price('ble',null,t)*1.3,t)}}
-    else{const have=S.stock[k];if(have>=n)S.stock[k]-=n;else{S.stock[k]=0;spend((n-have)*price(k,null,t)*1.3,t)}}}
+// fait tourner un bâtiment ou un élevage : il ne consomme que ce qui est en stock.
+// buy = produits qu'on a le droit d'acheter s'il en manque (seulement l'aliment des animaux, si l'option est cochée)
+function feed(inputs,mult,dt,t,buy){
+  let ratio=1;const canBuy=k=>buy&&buy.includes(k);
+  for(const k in inputs){if(canBuy(k))continue;const n=inputs[k]*mult*dt;const have=k==='cereales'?S.stock.ble+S.stock.orge+S.stock.mais:S.stock[k];ratio=Math.min(ratio,n>0?have/n:1)}
+  ratio=Math.max(0,Math.min(1,ratio));if(ratio<1e-6)ratio=0;
+  for(const k in inputs){const n=inputs[k]*mult*dt*ratio;if(n<=0)continue;
+    if(k==='cereales'){const pool=['ble','orge','mais'];const tot=pool.reduce((a,p)=>a+S.stock[p],0);const take=Math.min(tot,n);pool.forEach(p=>{S.stock[p]=Math.max(0,S.stock[p]-(tot?S.stock[p]/tot*take:0))})}
+    else{const have=S.stock[k];if(have>=n)S.stock[k]-=n;else{S.stock[k]=0;if(canBuy(k))spend((n-have)*price(k,null,t)*1.3,t)}}}
   return ratio}
 function continuous(dt,t){
   if(dt<=0)return;
-  for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];if(needMissing(A.b).length){S.last['a_'+a]=0;continue}const r=feed(A.in,n,dt,t);for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
-  for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=BUILD[b];let r=1;if(needMissing(b).length)r=0;else if(B.in)r=feed(B.in,1,dt,t);if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
+  for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];if(needMissing(A.b).length){S.last['a_'+a]=0;continue}const r=feed(A.in,n,dt,t,S.autobuy?['aliment']:null);for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
+  for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=BUILD[b];let r=1;if(needMissing(b).length)r=0;else if(B.in)r=feed(B.in,1,dt,t,null);if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
     if(B.cash){let c=B.cash*dt*r;if(b==='eolienne')c*=wxAt(t).v*(BYID[id].dept===0?1.2:1);earn(c,t)}S.last[id]=r}
   let up=0;for(const id of owned()){const o=S.own[id];up+=.2*BYID[id].ha;if(o.b)up+=BUILD[o.b].up}
   for(const m of S.mach)up+=MACH[m.k].c*.00004;
@@ -657,7 +658,8 @@ function renderSheet(){
       else if(o.b){const B=BUILD[o.b];
         h+=`<p>${esc(B.d)}</p>`;
         if(B.hold)for(const a in B.hold){const A=ANIMALS[a];h+=`<div class="kv"><span>${A.e} ${A.n}s</span><span>${fmt(S.anim[a])} / ${fmt(room(a))} places</span></div><button class="big acc sm" data-goshop="anim" style="margin-top:8px">Acheter des animaux</button>`}
-        const r=S.last[sel];if(B.in||B.cash)h+=`<div class="sub" style="margin-top:8px">Fonctionnement</div><div class="bar"><i class="${r!=null&&r<1?'warn':''}" style="width:${r==null?0:Math.round(r*100)}%"></i></div><div class="sub">${r==null?'Démarre dans un instant':Math.round(r*100)+' %'+(r<1?' — intrants manquants':'')}</div>`;
+        if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=k==='cereales'?S.stock.ble+S.stock.orge+S.stock.mais:S.stock[k];const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${fmt1(v)} t/min</div>`}).join('');
+        const r=S.last[sel];if(B.in||B.cash)h+=`<div class="sub" style="margin-top:8px">Fonctionnement</div><div class="bar"><i class="${r!=null&&r<1?'warn':''}" style="width:${r==null?0:Math.round(r*100)}%"></i></div><div class="sub">${r==null?'Démarre dans un instant':r<=0?'⛔ À l\'arrêt : rien à transformer':Math.round(r*100)+' %'+(r<1?' — pas assez de matières premières':'')}</div>`;
         h+=`<div class="kv" style="margin-top:8px"><span>Entretien</span><span>${eur(B.up)}/min</span>${B.in?`<span>Consomme</span><span>${Object.entries(B.in).map(([k,v])=>v+' t/min '+(k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase())).join(', ')}</span>`:''}${B.out?`<span>Produit</span><span>${Object.entries(B.out).map(([k,v])=>v+' t/min '+PRODUCTS[k].n.toLowerCase()).join(', ')}</span>`:''}${B.cap?`<span>Capacité</span><span>${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}</span>`:''}</div>`;
         if(B.need){const mm=needMissing(o.b);h+=`<h3>Matériel nécessaire</h3><ul class="ops">${Object.keys(B.need).map(r=>`<li><span>${cap1(ROLE_N[r])}</span>${hasRole(r)?'<span class="up">✓</span>':`<button class="big sm" data-gomach="${roleCat(r)}">À acheter</button>`}</li>`).join('')}</ul>${mm.length?`<div class="blk">⚠️ Production à l'arrêt : il manque ${mm.map(r=>ROLE_N[r]).join(', ')}</div>`:''}`}
         h+=`<div class="row" style="margin-top:14px"><button class="big red" data-confirm="demolish">Démolir (+${eur(B.c*.4)})</button></div>`}
@@ -694,7 +696,7 @@ function renderSheet(){
     if(scat==='seed')h+=Object.entries(CROPS).map(([k,cr])=>`<div class="prod"><div><b>${cr.e} ${cr.n}</b><div class="sub">${eur(cr.seed)}/ha · en stock : ${fmt(S.seeds[k]||0)} ha</div></div><div></div><div class="acts">${[10,25,50].map(q=>`<button data-shop="seed" data-k="${k}" data-q="${q}" ${S.money<q*cr.seed?'disabled':''}>+${q} ha · ${eur(q*cr.seed)}</button>`).join('')}</div></div>`).join('');
     if(scat==='intrants'){const ap=price('aliment')*1.1;h+=`<div class="prod"><div><b>🧪 Engrais</b><div class="sub">${eur(ENGRAIS.p)}/t · ${ENGRAIS.dose} t/ha · en stock : ${fmt1(S.engrais)} t</div></div><div></div><div class="acts">${[5,20,50].map(q=>`<button data-shop="engrais" data-q="${q}" ${S.money<q*ENGRAIS.p?'disabled':''}>+${q} t · ${eur(q*ENGRAIS.p)}</button>`).join('')}</div></div>`;
       h+=`<div class="prod"><div><b>🧺 Aliment bétail</b><div class="sub">${eur(ap)}/t (coopérative) · en stock : ${fmt1(S.stock.aliment)} t</div></div><div></div><div class="acts">${[10,50,200].map(q=>`<button data-shop="aliment" data-q="${q}" ${S.money<q*ap?'disabled':''}>+${q} t · ${eur(q*ap)}</button>`).join('')}</div></div>`;
-      h+=`<label class="tog"><input type="checkbox" id="autobuy" ${S.autobuy?'checked':''}> Acheter tout seul l'aliment et les matières premières qui manquent aux animaux et aux usines (+30 %). Les semences et l'engrais ne sont jamais achetés à ta place.</label>`}
+      h+=`<label class="tog"><input type="checkbox" id="autobuy" ${S.autobuy?'checked':''}> Acheter tout seul l'aliment bétail qui manque aux animaux (+30 %). Tout le reste (pommes, lait, céréales, ensilage, semences, engrais) n'est jamais acheté à ta place.</label>`}
     if(scat==='anim')h+=Object.entries(ANIMALS).map(([k,A])=>{const rm=room(k);const r=S.last['a_'+k];return`<div class="prod"><div><b>${A.e} ${A.n}</b><div class="sub">${eur(A.c)} · ${fmt(S.anim[k])} / ${fmt(rm)} places${rm?'':` — construis : ${BUILD[A.b].n}`}</div><div class="sub">Mange ${Object.entries(A.in).map(([p,v])=>fmt1(v*1000)+' kg/min '+PRODUCTS[p].n.toLowerCase()).join(' + ')} · donne ${Object.entries(A.out).map(([p,v])=>fmt1(v*1000)+' kg/min '+PRODUCTS[p].n.toLowerCase()).join(', ')}${r!=null&&r<1&&S.anim[k]?' · <span class="dn">mal nourri(e)s</span>':''}</div></div><div></div><div class="acts"><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?-500:-10}" ${S.anim[k]?'':'disabled'}>−${k==='poule'?500:10}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?100:1}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?100:1}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?1000:10}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?1000:10}</button><button data-shop="anim" data-k="${k}" data-q="99999" ${rm>S.anim[k]?'':'disabled'}>Remplir</button></div></div>`}).join('');
   }
   else if(tab==='materiel'){const tr=tractors();const val=S.mach.reduce((a,m)=>a+machVal(m),0);const upk=S.mach.reduce((a,m)=>a+MACH[m.k].c*.00004,0);
