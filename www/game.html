@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612131100">
+<meta name="bf-version" content="202612131600">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -90,6 +90,9 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .seg button{min-height:40px;border-radius:9px;font-weight:800;font-size:14px}.seg button.on{background:var(--ink);color:var(--paper)}
 .pick{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);margin:4px 0}
 .pick select{flex:1;font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:10px;padding:8px;min-height:44px}
+details.soil{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}details.soil summary{font-weight:800;cursor:pointer;min-height:32px}
+.steps{display:flex;gap:3px;margin:10px 0 4px}.steps span{flex:1;text-align:center;font-size:11px;font-weight:800;padding:4px 0;border-radius:6px;background:var(--paper);color:var(--mut);border:1px solid var(--line)}
+.steps span.done{background:#cfe3c4;color:#2f5f3a;border-color:#cfe3c4}.steps span.cur{background:var(--acc);color:#10242e;border-color:var(--acc)}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;padding:6px 0}
 .tog input{width:22px;height:22px;accent-color:var(--ok);flex:none}
 textarea{width:100%;min-height:70px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--paper);padding:8px}
@@ -409,7 +412,7 @@ function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(con
 let migr=0,dirty=true;
 S=load();const firstRun=!S;if(!S)S=fresh();norm();
 if(!firstRun&&!S.fast3){const t=now();const cut=u=>u&&u>t?t+(u-t)/3:u;for(const id in S.own){const o=S.own[id];if(o.until&&o.until>t){o.start=t-(t-o.start)/3;o.until=cut(o.until)}}for(const m of S.mach)m.busy=cut(m.busy)}
-S.fast3=1;if(!S.ab2){S.autobuy=false;S.ab2=1}
+S.fast3=1;for(const id in S.own){const o=S.own[id];if(o.wantSow){o.cycle=true;o.stub=true;delete o.wantSow}}if(!S.ab2){S.autobuy=false;S.ab2=1}
 // champ offert : au début d'une partie (et une fois pour les parties déjà commencées)
 let giftId=null;
 if((S.v||3)<5||firstRun){const c=PARCELS.filter(p=>!p.urban&&!S.own[p.id]&&p.ha>=15&&p.ha<=26&&p.q>=.95&&['limon','leon','schiste'].includes(p.soil));const p=c[Math.floor(Math.random()*c.length)];
@@ -446,7 +449,14 @@ const roleCat=r=>(Object.values(MACH).find(d=>(d.roles||[]).includes(r))||{}).ca
 const needMissing=b=>Object.keys(BUILD[b].need||{}).filter(r=>!hasRole(r));
 const meths=crop=>{const h=CROPS[crop].hv;return Array.isArray(h)?h:[h]};
 function bestMeth(o){const ms=meths(o.crop),sv=((o.plan||{}).harv||{}).meth;if(ms.includes(sv))return sv;return ms.find(m=>OPS[m].roles.every(hasRole))||ms[0]}
-function jobOf(crop,kind,fert,meth){const cr=CROPS[crop],ms=meths(crop);const ops=kind==='sow'?['prep',cr.sop,fert&&'engrais'].filter(Boolean):[ms.includes(meth)?meth:ms[0]];return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
+// étapes d'un champ : chaume/friche → labour (till) → semis (sow) → pousse (+ engrais pendant la 1re moitié) → récolte (harv) → chaume
+const KN={till:'Labour',sow:'Semis',fert:'Engrais',harv:'Récolte'};
+function jobOf(crop,kind,fert,meth){let ops;
+  if(kind==='till')ops=['prep'];else if(kind==='sow'){const sp=CROPS[crop].sop;ops=sp?[sp]:[]}else if(kind==='fert')ops=['engrais'];
+  else{const ms=meths(crop);ops=[ms.includes(meth)?meth:ms[0]]}
+  return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
+const growProg=(o,t)=>o.st==='grow'&&o.until?Math.min(1,(t-o.start)/(o.until-o.start)):0;
+const fertOpen=(o,t)=>o.st==='grow'&&!o.fertOk&&!o.fjob&&!CROPS[o.crop].perm&&growProg(o,t)<.5;
 function needHp(tools){let r=0;for(const k in tools){const m=mById(tools[k]);if(m&&towed(m))r=Math.max(r,MACH[m.k].req)}return r}
 // propose le meilleur matériel libre, en reprenant le choix précédent quand c'est possible
 function autoPlan(roles,t,pref){pref=pref||{};const pt=pref.tools||{},tools={},taken=new Set();
@@ -460,27 +470,33 @@ function problems(id,kind,crop,fert,plan,t){const p=BYID[id],P=[];const{roles}=j
   for(const r of roles){const m=mById(plan.tools[r]);if(!m)P.push({txt:`${ROLE_N[r]} (à acheter)`});else if((m.busy||0)>t)P.push({txt:`${MACH[m.k].n} (occupé)`})}
   const req=needHp(plan.tools);
   if(req){const tr=mById(plan.tr);if(!tr)P.push({txt:maxHp()<req?`tracteur d'au moins ${req} ch (à acheter)`:'choisis un tracteur'});else if(MACH[tr.k].hp<req)P.push({txt:`tracteur d'au moins ${req} ch`});else if((tr.busy||0)>t)P.push({txt:`${MACH[tr.k].n} (occupé)`})}
-  if(kind==='harv'){const cr=CROPS[crop],cat=PRODUCTS[cr.out].cat,ex=expYield(p,crop,S.own[id]&&S.own[id].fertOk);if(freeIn(cat)<ex)P.push({txt:`de la place : ${CATS[cat].n.toLowerCase()} plein`})}
-  if(kind==='sow'){const have=S.seeds[crop]||0;if(have<p.ha)P.push({txt:`${fmt(p.ha-have)} ha de semences de ${CROPS[crop].n.toLowerCase()}`});
-    if(fert){const ne=p.ha*ENGRAIS.dose;if(S.engrais<ne-1e-6)P.push({txt:`${fmt1(ne-S.engrais)} t d'engrais`})}}
+  const o=S.own[id];
+  if(kind==='till'&&o.st!=='empty')P.push({txt:'un champ vide (après récolte)'});
+  if(kind==='sow'){if(o.st!=='tilled')P.push({txt:'un sol labouré (laboure d\'abord)'});const have=S.seeds[crop]||0;if(have<p.ha)P.push({txt:`${fmt(p.ha-have)} ha de semences de ${CROPS[crop].n.toLowerCase()}`})}
+  if(kind==='fert'){if(!fertOpen(o,t))P.push({txt:'une culture dans sa première moitié de pousse'});const ne=p.ha*ENGRAIS.dose;if(S.engrais<ne-1e-6)P.push({txt:`${fmt1(ne-S.engrais)} t d'engrais`})}
+  if(kind==='harv'){const cr=CROPS[crop],cat=PRODUCTS[cr.out].cat,ex=expYield(p,crop,o.fertOk);if(freeIn(cat)<ex)P.push({txt:`de la place : ${CATS[cat].n.toLowerCase()} plein`})}
   return P}
 // au semis les outils passent l'un après l'autre ; à la récolte, les machines travaillent ensemble
 // temps de pousse et de travail : 3 fois plus rapides, avec un minimum pour les tout petits champs
 const GROW=1/3,WORK=1/3,MINGROW=1*MIN,MINWORK=20000;
 const growMs=(ha,k=1)=>Math.max(MINGROW,ha*GROW*MIN*k);
 const expYield=(p,crop,fert)=>CROPS[crop].y*p.ha*p.q*soilM(p,crop)*(fert?1.25:1)*1.1;
-const jobDur=(kind,ms,ha)=>Math.max(MINWORK,WORK*(.5+(kind==='sow'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN);
+const jobDur=(kind,ms,ha)=>!ms.length?MINWORK:Math.max(MINWORK,WORK*(.5+(kind!=='harv'?ms.reduce((a,m)=>a+ha/MACH[m.k].cap,0):Math.max(...ms.map(m=>ha/MACH[m.k].cap))))*MIN);
 function launch(id,kind,crop,fert,plan,t){const o=S.own[id],p=BYID[id];
   const P=problems(id,kind,crop,fert,plan,t);if(P.length)return P;
   const{ops}=jobOf(crop,kind,fert,plan.meth);const ms=Object.values(plan.tools).map(mById);
   const d=jobDur(kind,ms,p.ha);
   spend(ops.reduce((a,op)=>a+OPS[op].eta*FUEL,0)*p.ha,t);
   ms.forEach(m=>{m.busy=t+d;m.job=id});if(plan.tr){const tr=mById(plan.tr);tr.busy=t+d;tr.job=id}
-  if(kind==='sow'){S.seeds[crop]-=p.ha;o.crop=crop;o.fert=!!fert;o.fertOk=!!fert;if(fert)S.engrais=Math.max(0,S.engrais-p.ha*ENGRAIS.dose);o.wantSow=false}
-  o.plan=o.plan||{};o.plan[kind]={tools:{...plan.tools},tr:plan.tr,meth:plan.meth};o.block=null;o.st=kind==='sow'?'sowing':'harv';o.start=t;o.until=t+d;o.used=[...ms.map(m=>m.uid),plan.tr].filter(Boolean);dirty=true;return null}
-function tryAuto(id,kind,t){const o=S.own[id];const fert=kind==='sow'?!!o.fert:false;
-  const meth=kind==='harv'?bestMeth(o):undefined;const plan=autoPlan(jobOf(o.crop,kind,fert,meth).roles,t,(o.plan||{})[kind]);plan.meth=meth;const P=launch(id,kind,o.crop,fert,plan,t);
-  const b=P?`${kind==='sow'?'Semis':'Récolte'} en attente — il manque : ${P.map(x=>x.txt).join(', ')}`:null;
+  if(kind==='sow'){S.seeds[crop]-=p.ha;o.crop=crop;o.fertOk=false}
+  o.plan=o.plan||{};o.plan[kind]={tools:{...plan.tools},tr:plan.tr,meth:plan.meth};o.block=null;
+  const used=[...ms.map(m=>m.uid),plan.tr].filter(Boolean);
+  if(kind==='fert'){S.engrais=Math.max(0,S.engrais-p.ha*ENGRAIS.dose);o.fjob={start:t,until:t+d,used}}
+  else{o.st={till:'tilling',sow:'sowing',harv:'harv'}[kind];o.start=t;o.until=t+d;o.used=used}
+  dirty=true;return null}
+function tryAuto(id,kind,t){const o=S.own[id];
+  const meth=kind==='harv'?bestMeth(o):undefined;const plan=autoPlan(jobOf(o.crop,kind,false,meth).roles,t,(o.plan||{})[kind]);plan.meth=meth;const P=launch(id,kind,o.crop,false,plan,t);
+  const b=P?`${KN[kind]} en attente — il manque : ${P.map(x=>x.txt).join(', ')}`:null;
   if(b!==o.block){o.block=b;dirty=true}return!P}
 function finishHarvest(id,e){
   const o=S.own[id],p=BYID[id],cr=CROPS[o.crop],w=wxAt(e);
@@ -488,22 +504,26 @@ function finishHarvest(id,e){
   const q=cr.y*p.ha*p.q*soilM(p,o.crop)*(o.fertOk?1.25:1)*wm*(.92+hash(e,p.cx)*.16);
   S.stock[cr.out]+=q;o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${PRODUCTS[cr.out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
   if(cr.perm){o.st='grow';o.start=e;o.until=e+growMs(p.ha)}
-  else{o.st='empty';o.until=null;o.fertOk=false;o.wantSow=true}
+  else{o.st='empty';o.until=null;o.fertOk=false;o.stub=true;o.cycle=true}
   dirty=true}
 // ================= SIMULATION =================
 function events(t){
   let guard=0,changed=true;
   while(changed&&guard++<30){changed=false;
-    const ids=fields().filter(id=>S.own[id].crop).sort((a,b)=>(S.own[a].until||0)-(S.own[b].until||0));
+    const ids=fields().sort((a,b)=>(S.own[a].until||0)-(S.own[b].until||0));
     for(const id of ids){const o=S.own[id];
-      if(o.until&&o.until<=t){const e=o.until;changed=true;dirty=true;
-        if(o.st==='sowing'){o.st='grow';o.start=e;o.until=e+growMs(BYID[id].ha,CROPS[o.crop].est||1)}
-        else if(o.st==='grow'){o.st='ready';o.until=null;if(o.auto)tryAuto(id,'harv',e)}
-        else if(o.st==='harv'){finishHarvest(id,e);if(o.auto&&o.st==='empty')tryAuto(id,'sow',e)}
-      }else if(o.auto&&!o.until){
+      if(o.fjob&&o.fjob.until<=t){o.fertOk=true;o.fjob=null;dirty=true;if(o.block&&o.block.startsWith('Engrais'))o.block=null}
+      if(o.until&&o.until<=t){const e=o.until;changed=true;dirty=true;o.until=null;
+        if(o.st==='tilling'){o.st='tilled';o.stub=false;if(o.auto&&o.cycle&&o.crop)tryAuto(id,'sow',e)}
+        else if(o.st==='sowing'){o.st='grow';o.start=e;o.until=e+growMs(BYID[id].ha,CROPS[o.crop].est||1);o.cycle=false}
+        else if(o.st==='grow'){o.st='ready';o.fjob=null;if(o.auto)tryAuto(id,'harv',e)}
+        else if(o.st==='harv'){finishHarvest(id,e);if(o.auto&&o.st==='empty'&&o.crop)tryAuto(id,'till',e)}
+      }else if(o.auto&&!o.until&&o.crop){
         if(o.st==='ready'){if(tryAuto(id,'harv',t))changed=true}
-        else if(o.st==='empty'&&o.wantSow){if(tryAuto(id,'sow',t))changed=true}
+        else if(o.st==='empty'&&o.cycle){if(tryAuto(id,'till',t))changed=true}
+        else if(o.st==='tilled'&&o.cycle){if(tryAuto(id,'sow',t))changed=true}
       }
+      if(o.st==='grow'){if(o.auto&&o.fert&&fertOpen(o,t))tryAuto(id,'fert',t);else if(o.block&&o.block.startsWith('Engrais')&&!fertOpen(o,t)){o.block=null;dirty=true}}
     }
   }
 }
@@ -561,6 +581,10 @@ let vb={x:0,y:0,w:W,h:H},sel=null,viewMode=0;
 const VIEWS=['départements','type de sol','fertilité',"prix à l'hectare",'surface'];
 function buildMap(){
   let h=`<defs><pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="1.2" fill="#9b7653"/><line x1="0" y1="0" x2="0" y2="1.2" stroke="#7d5a3c" stroke-width=".6"/></pattern></defs>`;
+  h+=`<defs><pattern id="pFal" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#a9c47f"/><circle cx=".5" cy=".5" r=".3" fill="#8fb064"/><circle cx="1.5" cy="1.4" r=".25" fill="#c2d79a"/></pattern>
+  <pattern id="pStub" width="1" height="1" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="1" height="1" fill="#e6d391"/><line x1="0" y1=".5" x2="1" y2=".5" stroke="#c2a65a" stroke-width=".22"/></pattern>
+  <pattern id="pTill" width="1" height="1" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="1" height="1" fill="#7b5433"/><line x1="0" y1=".5" x2="1" y2=".5" stroke="#553620" stroke-width=".45"/></pattern>
+  <pattern id="pSown" width="1" height="1" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="1" height="1" fill="#8d6843"/><line x1="0" y1=".5" x2="1" y2=".5" stroke="#6e4c2c" stroke-width=".3"/><circle cx=".5" cy=".5" r=".13" fill="#a5d461"/></pattern></defs>`;
   h+=`<ellipse cx="${PX(-3.18)}" cy="${PY(47.34)}" rx="7" ry="3" fill="#cfe2b0" transform="rotate(-25 ${PX(-3.18)} ${PY(47.34)})"/><ellipse cx="${PX(-3.46)}" cy="${PY(47.64)}" rx="2.6" ry="1.2" fill="#cfe2b0"/><ellipse cx="${PX(-5.09)}" cy="${PY(48.46)}" rx="3" ry="1.8" fill="#cfe2b0"/><ellipse cx="${PX(-4.87)}" cy="${PY(48.04)}" rx="1.4" ry=".7" fill="#cfe2b0"/><ellipse cx="${PX(-3.08)}" cy="${PY(48.85)}" rx="1.4" ry=".9" fill="#cfe2b0"/>`;
   const lp=POLY.map(p=>p.join(',')).join(' ');
   h+=`<polygon points="${lp}" fill="#bcd39c" stroke="#f7f3e6" stroke-width="1.2" stroke-linejoin="round"/>`;
@@ -579,20 +603,25 @@ function paintCells(){
   if(baseMode!==viewMode){baseMode=viewMode;for(const c of PARCELS){const r=document.getElementById('c'+c.id);let f;
     if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=SOILS[c.soil].col;else if(viewMode===2)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===3)f=ramp((c.pha-1500)/5000,[245,236,200],[190,80,60]);else f=ramp((c.ha-4)/50,[235,240,210],[60,120,80]);
     r.setAttribute('fill',f)}}
-  const key=sel+'|'+owned().map(id=>{const o=S.own[id];return id+o.st+o.crop+o.b+(o.block?1:0)+(o.st==='grow'?Math.round(Math.min(1,(t-o.start)/(o.until-o.start))*8):'')}).join(',');
+  const key=sel+'|'+owned().map(id=>{const o=S.own[id];return id+o.st+o.crop+o.b+(o.stub?1:0)+(o.fjob?1:0)+(o.block?1:0)+(o.until&&o.start?Math.round(Math.min(1,(t-o.start)/(o.until-o.start))*10):'')}).join(',');
   if(key===ownKey)return;ownKey=key;
   let h='',lab='';
-  for(const id of owned()){const c=BYID[id],o=S.own[id];let f='url(#hatch)',e='',op=1,badge='';
-    if(o.b){f='#5e6470';e=BUILD[o.b].e}
-    else if(o.crop){const cr=CROPS[o.crop];e=cr.e;
-      if(o.st==='grow'){f=cr.col;op=.4+.6*Math.min(1,(t-o.start)/(o.until-o.start))}
-      else if(o.st==='ready'){f=cr.col;badge=o.block?'⚠️':'✅'}
-      else if(o.st==='harv'){f=cr.col;badge='🚜'}
-      else if(o.st==='sowing')badge='🚜';
-      else if(o.block)badge='⚠️'}
+  for(const id of owned()){const c=BYID[id],o=S.own[id];let base,over=null,oop=0,e='',badge='';
+    const pr=o.until&&o.start?Math.max(0,Math.min(1,(t-o.start)/(o.until-o.start))):0;
+    if(o.b){base='#5e6470';e=BUILD[o.b].e}
+    else{const cr=o.crop&&CROPS[o.crop],ground=o.stub?'url(#pStub)':'url(#pFal)';
+      if(o.st==='empty'){base=ground;if(o.block)badge='⚠️'}
+      else if(o.st==='tilling'){base=ground;over='url(#pTill)';oop=pr;badge='🚜'}
+      else if(o.st==='tilled'){base='url(#pTill)';if(o.block)badge='⚠️'}
+      else if(o.st==='sowing'){base='url(#pTill)';over='url(#pSown)';oop=pr;badge='🚜'}
+      else if(o.st==='grow'){base='url(#pSown)';over=cr.col;oop=.12+.88*pr;if(pr>.35)e=cr.e;badge=o.fjob?'🧪':o.block?'⚠️':''}
+      else if(o.st==='ready'){base=cr.col;e=cr.e;badge=o.block?'⚠️':'✅'}
+      else if(o.st==='harv'){base=cr.col;over='url(#pStub)';oop=pr;e=cr.e;badge='🚜'}
+      else base=ground}
     const fs=Math.min(4.2,Math.max(2.2,Math.sqrt(c.area)*.62));
-    h+=`<path d="${c.d}" fill="${f}" fill-opacity="${op}" stroke="#10242e" stroke-width=".5" stroke-linejoin="round"/>`;
-    if(e)lab+=`<text x="${c.cx}" y="${c.cy+fs*.3}" font-size="${fs}" text-anchor="middle"${o.st==='empty'?' opacity=".55"':''}>${e}</text>`;
+    h+=`<path d="${c.d}" fill="${base}" stroke="#10242e" stroke-width=".5" stroke-linejoin="round"/>`;
+    if(over&&oop>.01)h+=`<path d="${c.d}" fill="${over}" fill-opacity="${oop.toFixed(2)}"/>`;
+    if(e)lab+=`<text x="${c.cx}" y="${c.cy+fs*.3}" font-size="${fs}" text-anchor="middle">${e}</text>`;
     if(badge)lab+=`<text x="${c.cx+fs*.75}" y="${c.cy-fs*.35}" font-size="${fs*.55}" text-anchor="middle">${badge}</text>`;
     lab+=`<text x="${c.cx}" y="${c.cy+fs*.3+2.2}" font-size="1.7" font-weight="800" text-anchor="middle" fill="#10242e" stroke="#fff" stroke-width=".4" paint-order="stroke">${c.ha} ha</text>`;
   }
@@ -643,15 +672,16 @@ function soilBox(c){const S0=SOILS[c.soil];const ranks=Object.keys(CROPS).map(k=
   ${bad.length?`<div class="need ko">👎 À éviter : ${bad.map(([k,v])=>`${CROPS[k].e} ${CROPS[k].n.toLowerCase()} ${v} %`).join(' · ')}</div>`:'<div class="need ok">Aucune culture vraiment pénalisée ici.</div>'}`}
 function cropOpt(id,k,o){const cr=CROPS[k],c=BYID[id];const y=cr.y*c.ha*c.q*soilM(c,k)*(o.fert!==false?1.25:1),yp=yieldPct(c,k);const have=S.seeds[k]||0;
   return`<button class="opt${o.crop===k?' cur':''}" data-pick="${k}"><strong>${cr.e} ${cr.n}</strong>Pousse ${dur(growMs(c.ha,cr.est||1))}${cr.perm?' puis récolte toutes les '+dur(growMs(c.ha)):''}<br>Rendement ici : <b class="${yp>=100?'up':yp<90?'dn':''}">${yp} %</b><br>≈ ${fmt1(y)} t (${eur(y*PRODUCTS[cr.out].p)})<br>${have>=c.ha?`<span class="up">Semences : ${fmt(have)} ha ✓</span>`:`<span class="dn">Semences : ${fmt(have)} / ${c.ha} ha</span>`}</button>`}
-function openPlan(id,kind,crop){const o=S.own[id];const fert=kind==='sow'?o.fert!==false:false;pend={id,kind,crop,fert,plan:autoPlan(jobOf(crop,kind,fert).roles,now(),(o.plan||{})[kind])};renderSheet()}
-function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[id],cr=CROPS[crop],t=now();
+function openPlan(id,kind,crop,quiet){const o=S.own[id];pend={id,kind,crop,fert:false,plan:autoPlan(jobOf(crop,kind).roles,now(),(o.plan||{})[kind])};if(!quiet)renderSheet()}
+function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[id],cr=crop?CROPS[crop]:null,t=now();
   const{ops,roles}=jobOf(crop,kind,fert,plan.meth);const P=problems(id,kind,crop,fert,plan,t);
-  let h=`<div class="plan"><h3>${kind==='sow'?'Semis':'Récolte'} : ${cr.e} ${cr.n} sur ${p.ha} ha</h3><div class="sub">${ops.map(op=>OPS[op].n).join(' → ')}</div>`;
+  const title={till:`🟫 Labour sur ${p.ha} ha`,sow:`Semis : ${cr&&cr.e} ${cr&&cr.n} sur ${p.ha} ha`,fert:`🧪 Engrais sur ${p.ha} ha`,harv:`Récolte : ${cr&&cr.e} ${cr&&cr.n} sur ${p.ha} ha`}[kind];
+  let h=`<div class="plan"><h3>${title}</h3><div class="sub">${ops.length?ops.map(op=>OPS[op].n).join(' → '):'Plantation à la main'}${kind==='fert'?' · +25 % de récolte':''}</div>`;
   if(kind==='harv'&&meths(crop).length>1)h+=`<div class="sub" style="margin-top:6px"><b>Méthode</b></div><div class="chips wrap">${meths(crop).map(m=>`<button data-meth="${m}" class="${ops[0]===m?'on':''}">${OPS[m].n}</button>`).join('')}</div>`;
   if(kind==='sow'){const have=S.seeds[crop]||0,miss=p.ha-have;
     h+=`<div class="need ${miss>0?'ko':'ok'}">${miss>0?'✗':'✓'} Semences : ${fmt(have)} / ${p.ha} ha${miss>0?` <button class="big sm acc" data-qbuy="seed" data-n="${miss}" ${S.money<miss*cr.seed?'disabled':''}>Acheter ${fmt(miss)} ha · ${eur(miss*cr.seed)}</button>`:''}</div>`;
-    h+=`<label class="tog"><input type="checkbox" id="pfert" ${fert?'checked':''}> Engrais : +25 % de récolte (${fmt1(p.ha*ENGRAIS.dose)} t)</label>`;
-    if(fert){const ne=p.ha*ENGRAIS.dose,miss2=ne-S.engrais;h+=`<div class="need ${miss2>1e-6?'ko':'ok'}">${miss2>1e-6?'✗':'✓'} Engrais : ${fmt1(S.engrais)} / ${fmt1(ne)} t${miss2>1e-6?` <button class="big sm acc" data-qbuy="engrais" data-n="${Math.ceil(miss2)}" ${S.money<Math.ceil(miss2)*ENGRAIS.p?'disabled':''}>Acheter ${Math.ceil(miss2)} t · ${eur(Math.ceil(miss2)*ENGRAIS.p)}</button>`:''}</div>`}}
+  }
+  if(kind==='fert'){{const ne=p.ha*ENGRAIS.dose,miss2=ne-S.engrais;h+=`<div class="need ${miss2>1e-6?'ko':'ok'}">${miss2>1e-6?'✗':'✓'} Engrais : ${fmt1(S.engrais)} / ${fmt1(ne)} t${miss2>1e-6?` <button class="big sm acc" data-qbuy="engrais" data-n="${Math.ceil(miss2)}" ${S.money<Math.ceil(miss2)*ENGRAIS.p?'disabled':''}>Acheter ${Math.ceil(miss2)} t · ${eur(Math.ceil(miss2)*ENGRAIS.p)}</button>`:''}</div>`}}
   for(const r of roles){const c=S.mach.filter(m=>(MACH[m.k].roles||[]).includes(r));
     h+=`<div class="sub" style="margin-top:8px"><b>${cap1(ROLE_N[r])}</b></div>`;
     h+=c.length?`<div class="chips wrap">${c.map(m=>{const b=(m.busy||0)>t,other=Object.entries(plan.tools).some(([rr,u])=>rr!==r&&u===m.uid);return`<button data-pt="${r}" data-u="${m.uid}" class="${plan.tools[r]===m.uid?'on':''}" ${b||other?'disabled':''}>${esc(MACH[m.k].n)}${b?` · libre dans <span data-cd="${m.busy}"></span>`:''}</button>`}).join('')}</div>`
@@ -664,7 +694,7 @@ function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[i
   if(kind==='harv'){const cat=PRODUCTS[cr.out].cat,fr=freeIn(cat),ex=expYield(p,crop,o.fertOk);h+=`<div class="need ${fr>=ex?'ok':'ko'}">${fr>=ex?'✓':'✗'} Stockage ${CATS[cat].n.toLowerCase()} : ${fmt(fr)} t libres · récolte ≈ ${fmt(ex/1.1)} t${fr<ex?' <span>— vends ou construis un silo/hangar</span>':''}</div>`}
   if(!P.length)h+=`<div class="sub" style="margin-top:8px">Durée ≈ ${dur(jobDur(kind,ms,p.ha))} · carburant ${eur(ops.reduce((a,op)=>a+OPS[op].eta*FUEL,0)*p.ha)}</div>`;
   else h+=`<div class="need ko" style="margin-top:8px"><span><b>Il manque :</b> ${P.map(x=>esc(x.txt)).join(', ')}</span></div>`;
-  h+=`<div class="row" style="margin-top:10px"><button class="big acc" id="go" ${P.length?'disabled':''}>${kind==='sow'?'Lancer le semis':'Lancer la récolte'}</button>${kind==='sow'?'<button class="big ghost" id="pcancel">Annuler</button>':''}</div></div>`;
+  h+=`<div class="row" style="margin-top:10px"><button class="big acc" id="go" ${P.length?'disabled':''}>${{till:'Lancer le labour',sow:'Lancer le semis',fert:"Lancer l'épandage",harv:'Lancer la récolte'}[kind]}</button>${kind==='sow'||kind==='fert'?'<button class="big ghost" id="pcancel">Annuler</button>':''}</div></div>`;
   return h}
 function bldOpt(b,id){const B=bdef(b,id);const L=(o,u)=>Object.entries(o).map(([k,v])=>`${fmt1(v)}${u} ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + ');
   const what=B.cap?`Capacité ${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}`:B.hold?Object.entries(B.hold).map(([a,v])=>`${fmt(v)} places ${ANIMALS[a].e}`).join(''):B.in?`${L(B.in,' t')} → ${B.out?L(B.out,' t'):eur(B.cash)} /min`:B.cash?`${eur(B.cash)}/min d'électricité`:esc(B.d);
@@ -677,7 +707,7 @@ function renderSheet(){
     h+=`<h2>${o?(o.b?BUILD[o.b].e+' '+BUILD[o.b].n:o.crop?CROPS[o.crop].e+' '+CROPS[o.crop].n:'Ton champ'):c.urban?'🏙️ '+esc(c.city.n):'Champ à vendre'}</h2><div class="sub">${DEPTS[c.dept].n} · près de ${esc(c.city.n)}${c.urban?'':' · <b>'+c.ha+' ha</b>'}</div>`;
     if(c.urban)h+=`<p>Zone urbaine — non constructible. Marché : ${esc(c.city.d)}.</p><button class="big" data-gomkt="${c.city.id}">Voir le marché</button>`;
     else{
-      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span><span>Valeur</span><span>${priceTag(c)}</span></div>`+soilBox(c);
+      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span><span>Valeur</span><span>${priceTag(c)}</span></div>`+(o?'':soilBox(c));
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=bdef(o.b,sel);
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
@@ -688,24 +718,34 @@ function renderSheet(){
         if(B.need){const mm=needMissing(o.b);h+=`<h3>Matériel nécessaire</h3><ul class="ops">${Object.keys(B.need).map(r=>`<li><span>${cap1(ROLE_N[r])}</span>${hasRole(r)?'<span class="up">✓</span>':`<button class="big sm" data-gomach="${roleCat(r)}">À acheter</button>`}</li>`).join('')}</ul>${mm.length?`<div class="blk">⚠️ Production à l'arrêt : il manque ${mm.map(r=>ROLE_N[r]).join(', ')}</div>`:''}`}
         h+=`<div class="row" style="margin-top:14px"><button class="big red" data-confirm="demolish">Démolir (+${eur(B.c*.4)})</button></div>`}
       else{
-        if(pend&&pend.id===sel&&((pend.kind==='harv'&&o.st!=='ready')||(pend.kind==='sow'&&!['empty','grow'].includes(o.st))))pend=null;
-        if(o.st==='ready'&&!(pend&&pend.id===sel)){const m=bestMeth(o);pend={id:sel,kind:'harv',crop:o.crop,fert:false,plan:{...autoPlan(jobOf(o.crop,'harv',false,m).roles,t,(o.plan||{}).harv),meth:m}}}
-        if(o.crop){const cr=CROPS[o.crop];
-          if(o.st==='sowing')h+=timer(o.start,o.until,'🚜 Semis en cours');
-          else if(o.st==='grow')h+=timer(o.start,o.until,cr.perm&&o.ylast?'🌱 Repousse':'🌱 Pousse')+(o.fertOk?'<div class="sub">Engrais épandu : +25 %</div>':'');
-          else if(o.st==='harv')h+=timer(o.start,o.until,'🚜 Récolte en cours');
-          else if(o.st==='ready')h+=`<p><b>✅ Prêt à récolter !</b></p>`;
-          if(['sowing','harv'].includes(o.st)&&o.used)h+=`<div class="sub">Avec : ${o.used.map(mById).filter(Boolean).map(m=>esc(MACH[m.k].n)).join(', ')}</div>`;
-          if(o.block)h+=`<div class="blk">⚠️ ${esc(o.block)}</div>`;
-          if(o.ylast)h+=`<div class="sub">Dernière récolte : ${fmt1(o.ylast)} t</div>`;
-          h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?'':' et ressemer'} tout seul avec le même matériel</label>`;
-        }
+        const ok={till:o.st==='empty',sow:o.st==='tilled',fert:fertOpen(o,t),harv:o.st==='ready'};
+        if(pend&&pend.id===sel&&!ok[pend.kind])pend=null;
+        if(!(pend&&pend.id===sel)){if(o.st==='ready'){const m=bestMeth(o);pend={id:sel,kind:'harv',crop:o.crop,fert:false,plan:{...autoPlan(jobOf(o.crop,'harv',false,m).roles,t,(o.plan||{}).harv),meth:m}}}else if(o.st==='empty')openPlan(sel,'till',o.crop,1)}
+        const cr=o.crop&&CROPS[o.crop],stepIx={empty:0,tilling:1,tilled:1,sowing:2,grow:3,ready:4,harv:4}[o.st]||0;
+        h+=`<div class="steps">${['Chaume','Labour','Semis','Pousse','Récolte'].map((n,i)=>`<span class="${i<stepIx?'done':i===stepIx?'cur':''}">${n}</span>`).join('')}</div>`;
+        if(o.st==='empty')h+=`<p><b>${o.stub?'🌾 Chaume (après récolte)':'🌿 Friche'}</b> · étape 1 : travailler le sol</p>`;
+        else if(o.st==='tilling')h+=timer(o.start,o.until,'🚜 Labour en cours');
+        else if(o.st==='tilled')h+=`<p><b>🟫 Sol labouré</b> · étape 2 : choisis quoi semer</p>`;
+        else if(o.st==='sowing')h+=timer(o.start,o.until,`🚜 Semis de ${cr.n.toLowerCase()} en cours`);
+        else if(o.st==='grow'){h+=timer(o.start,o.until,cr.perm&&o.ylast?'🌱 Repousse':'🌱 Pousse');
+          if(o.fertOk)h+='<div class="need ok">✓ Engrais épandu : +25 %</div>';
+          else if(o.fjob)h+=timer(o.fjob.start,o.fjob.until,"🧪 Épandage d'engrais");
+          else if(fertOpen(o,t)&&!(pend&&pend.id===sel))h+=`<button class="big ghost sm" data-fertopen="1">🧪 Épandre l'engrais (+25 %)</button>`;
+          else if(!cr.perm)h+='<div class="sub">Trop tard pour l\'engrais (seulement pendant la première moitié de la pousse)</div>'}
+        else if(o.st==='ready')h+=`<p><b>✅ Prêt à récolter !</b></p>`;
+        else if(o.st==='harv')h+=timer(o.start,o.until,'🚜 Récolte en cours');
+        const us=o.st==='tilling'||o.st==='sowing'||o.st==='harv'?o.used:o.fjob?o.fjob.used:null;
+        if(us)h+=`<div class="sub">Avec : ${us.map(mById).filter(Boolean).map(m=>esc(MACH[m.k].n)).join(', ')}</div>`;
+        if(o.block)h+=`<div class="blk">⚠️ ${esc(o.block)}</div>`;
+        if(o.ylast)h+=`<div class="sub">Dernière récolte : ${fmt1(o.ylast)} t</div>`;
+        if(cr){h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?'':', labourer et ressemer la même culture'} tout seul</label>`;
+          if(!cr.perm)h+=`<label class="tog"><input type="checkbox" id="fert" ${o.fert?'checked':''}> Épandre l'engrais automatiquement</label>`}
         if(pend&&pend.id===sel)h+=planBox();
-        if(['empty','grow'].includes(o.st)&&!(pend&&pend.id===sel)){
-          h+=`<h3>${o.crop&&o.st==='grow'?'Changer de culture':'Choisir quoi semer'}</h3><div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`;
-          h+=`<h3>Construire</h3><div class="sub">La taille du bâtiment suit celle du champ : ${BYID[sel].ha} ha → ×${fmt1(bsc(sel))} par rapport à un champ de 20 ha (prix, capacité, production).</div><div class="grid">${Object.keys(BUILD).map(b=>bldOpt(b,sel)).join('')}</div>`}
-        if(['sowing','harv'].includes(o.st))h+='<div class="sub" style="margin-top:8px">Chantier en cours…</div>';
+        if(o.st==='tilled'&&!(pend&&pend.id===sel))h+=`<h3>Choisir quoi semer</h3><div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`;
+        if(o.st==='grow')h+=`<div class="row" style="margin-top:12px"><button class="big ghost sm" data-confirm="destroy">Détruire la culture</button></div>`;
+        if(['empty','tilled'].includes(o.st))h+=`<h3>Ou construire</h3><div class="sub">La taille du bâtiment suit celle du champ : ${BYID[sel].ha} ha → ×${fmt1(bsc(sel))} par rapport à un champ de 20 ha (prix, capacité, production).</div><div class="grid">${Object.keys(BUILD).map(b=>bldOpt(b,sel)).join('')}</div>`;
       }
+      if(o&&!o.b)h+=`<details class="soil"><summary>🟫 Le sol : ${SOILS[c.soil].n.toLowerCase()} · ${Math.round(c.q*100)} %</summary>${soilBox(c)}</details>`;
       if(o)h+=`<div class="row" style="margin-top:16px"><button class="big ghost" data-confirm="sell">Revendre (${eur(c.price*.9+(o.b?bdef(o.b,sel).c*.4:0))})</button></div>`;
     }
   }
@@ -768,17 +808,19 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(t.id==='close'){if(tab==='carte'){sel=null;paintCells();renderSheet()}else setTab('carte');return}
   if(t.id==='buy')return buyLand(sel);
   if(t.id==='auto'){const o=S.own[sel];o.auto=t.checked;if(!t.checked)o.block=null;save();return}
-  if(t.id==='pfert'&&pend){pend.fert=t.checked;S.own[pend.id].fert=t.checked;pend.plan={...autoPlan(jobOf(pend.crop,pend.kind,pend.fert,pend.plan.meth).roles,now(),pend.plan),meth:pend.plan.meth};renderSheet();return}
+  if(t.id==='fert'){S.own[sel].fert=t.checked;save();return}
   if(t.id==='pcancel'){pend=null;renderSheet();return}
   if(t.id==='go'&&pend){const{id,kind,crop,fert,plan}=pend;const P=launch(id,kind,crop,fert,plan,now());if(P){toast('Il manque : '+P[0].txt);return}
-    toast(kind==='sow'?`${CROPS[crop].e} Semis lancé !`:'🚜 Récolte lancée !');addLog(`${kind==='sow'?'Semis':'Récolte'} : ${CROPS[crop].n} (${BYID[id].ha} ha)`);pend=null;save();render();return}
+    if(kind==='till'||kind==='sow')S.own[id].cycle=false;
+    toast(`🚜 ${KN[kind]} lancé${kind==='fert'?' (épandage)':''} !`);addLog(`${KN[kind]}${crop&&kind!=='till'?' : '+CROPS[crop].n:''} (${BYID[id].ha} ha)`);pend=null;save();render();return}
   if(t.id==='autobuy'){S.autobuy=t.checked;save();return}
   if(t.id==='loan'){if(S.debt>=3000000){toast("Plafond d'emprunt atteint (3 M€)");return}S.debt+=100000;S.money+=100000;addLog('Emprunt de 100 k€');save();render();return}
   if(t.id==='repay'){S.debt-=50000;S.money-=50000;addLog('Remboursement de 50 k€');save();render();return}
   if(t.id==='exp'){const c=code();const ta=$('#impTxt');ta.value=c;ta.select();try{navigator.clipboard.writeText(c).then(()=>toast('Code copié !'),()=>toast('Code affiché : copie-le'))}catch(err){toast('Code affiché : copie-le')}return}
   if(t.id==='imp'){try{const s=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!s.own||!s.ts)throw 0;S=s;norm();sel=null;catchUp(true);toast('Partie chargée !')}catch(err){toast('Code invalide')}return}
   const d=t.dataset;
-  if(d.pick){const o=S.own[sel];if(o.st==='grow'&&!d.ok){d.ok=1;t.querySelector('strong').textContent='Retourner la culture actuelle ?';return}return openPlan(sel,'sow',d.pick)}
+  if(d.pick)return openPlan(sel,'sow',d.pick);
+  if(d.fertopen)return openPlan(sel,'fert',S.own[sel].crop);
   if(d.pt&&pend){pend.plan.tools[d.pt]=+d.u;const req=needHp(pend.plan.tools);const tr=mById(pend.plan.tr);if(req&&(!tr||MACH[tr.k].hp<req))pend.plan.tr=autoPlan([],now(),{}).tr||((tractors().filter(m=>MACH[m.k].hp>=req&&(m.busy||0)<=now()).sort((a,b)=>MACH[a.k].hp-MACH[b.k].hp)[0])||{}).uid||null;renderSheet();return}
   if(d.meth&&pend){pend.plan={...autoPlan(jobOf(pend.crop,'harv',false,d.meth).roles,now(),pend.plan),meth:d.meth};renderSheet();return}
   if(d.ptr&&pend){pend.plan.tr=+d.ptr;renderSheet();return}
@@ -798,6 +840,7 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(d.confirm){if(!d.ok){d.ok=1;t.textContent='Confirmer ?';return}
     if(d.confirm==='sell'){sellLand(sel);sel=null;paintCells();renderSheet()}
     if(d.confirm==='demolish')demolish(sel);
+    if(d.confirm==='destroy'){const o=S.own[sel];Object.assign(o,{st:'empty',crop:null,until:null,fjob:null,fertOk:false,stub:true,cycle:false,block:null});freeMach(sel);pend=null;addLog(`Culture détruite (${BYID[sel].ha} ha)`);save();render()}
     if(d.confirm==='reset'){S=fresh();norm();sel=null;pend=null;save();setTab('carte');render();toast('Nouvelle partie !')}}
 });
 function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));renderSheet();sheet.scrollTop=0}
@@ -808,7 +851,7 @@ function tickUI(){const t=now();
   sheet.querySelectorAll('[data-to]').forEach(el=>{const a=+el.dataset.from,b=+el.dataset.to;el.querySelector('i').style.width=Math.min(100,(t-a)/(b-a)*100)+'%';el.querySelector('.tl').textContent='encore '+dur(b-t)});
   sheet.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=dur(+el.dataset.cd-t)})}
 let tt;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),1800)}
-function ticker(){const cp=caps();S.full=Object.keys(CATS).some(c=>cp[c]>0&&used(c)>=cp[c]-.5);const t=now();const w=wxAt(t);const f=fields().map(id=>S.own[id]);const blk=f.filter(o=>o.block).length,ready=f.filter(o=>o.st==='ready').length,grow=f.filter(o=>o.st==='grow').length,work=f.filter(o=>o.st==='sowing'||o.st==='harv').length;
+function ticker(){const cp=caps();S.full=Object.keys(CATS).some(c=>cp[c]>0&&used(c)>=cp[c]-.5);const t=now();const w=wxAt(t);const f=fields().map(id=>S.own[id]);const blk=f.filter(o=>o.block).length,ready=f.filter(o=>o.st==='ready').length,grow=f.filter(o=>o.st==='grow').length,work=f.filter(o=>['tilling','sowing','harv'].includes(o.st)||o.fjob).length;
   $('#ticker').textContent=`${w.e} ${w.n} · ${grow} champ(s) en pousse · ${work} chantier(s)${ready?` · ✅ ${ready} à récolter`:''}${blk?` · ⚠️ ${blk} en attente`:''}${S.full?' · 📦 stockage plein':''}${S.money<0?' · ⚠️ découvert':''}`}
 
 // boucle temps réel
