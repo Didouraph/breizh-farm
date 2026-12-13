@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612130215">
+<meta name="bf-version" content="202612130225">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -379,12 +379,14 @@ for(const s of SEEDS){
   let city=null,cd=1e9;CITIES.forEach(c=>{const dd=Math.hypot(c.x-cx,c.y-cy);if(dd<cd){cd=dd;city=c}});
   if(dept===3)q+=.04;q=Math.max(.75,Math.min(1.25,q));
   const ha=Math.max(4,Math.round(area*frac*.9));
-  const pha=(3800+5000*(q-.8))*(cd<12?1.2:1);
   const n1=Math.sin(cx/17+.7)*Math.cos(cy/13-1.2)+.5*Math.sin((cx-cy)/9);
   const arree=Math.exp(-(((lon+3.85)/.45)**2+((lat-48.38)/.15)**2));
   const soil=lon<-3.7&&lat>48.5?'leon':hash(s.i,11)<.12?'humide':arree>.35||(lon>-4&&lon<-2.8&&lat>48.05&&lat<48.45&&n1>-.1)?'granit':lon>-2.2?(n1>.35?'schiste':'limon'):(n1>.25?'schiste':n1<-.35?'granit':'limon');
+  // prix à l'hectare selon la valeur réelle du sol : fertilité × effet moyen du type de sol, plus cher près des villes
+  const ks=Object.keys(CROPS),val=q*ks.reduce((a,k)=>a+(SOILS[soil].m[k]||1),0)/ks.length;
+  const pha=Math.max(1200,800+9000*(val-.65))*(cd<12?1.2:1);
   const id='v'+s.i,urban=!!CITYSEED[s.i];if(urban)city=CITYSEED[s.i];
-  const p={id,poly,d:'M'+poly.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('L')+'Z',cx,cy,area:area*frac,dept,city,cd,urban,q,leon:lon<-3.7&&lat>48.5,soil,ha,pha,price:Math.round(ha*pha/500)*500};
+  const p={id,poly,d:'M'+poly.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('L')+'Z',cx,cy,area:area*frac,dept,city,cd,urban,q,leon:lon<-3.7&&lat>48.5,soil,val,ha,pha,price:Math.round(ha*pha/500)*500};
   PARCELS.push(p);BYID[id]=p;
 }
 
@@ -565,7 +567,7 @@ let baseMode=-1,ownKey='';
 function paintCells(){
   const t=now();
   if(baseMode!==viewMode){baseMode=viewMode;for(const c of PARCELS){const r=document.getElementById('c'+c.id);let f;
-    if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=SOILS[c.soil].col;else if(viewMode===2)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===3)f=ramp((c.pha-3800)/3600,[245,236,200],[190,80,60]);else f=ramp((c.ha-4)/50,[235,240,210],[60,120,80]);
+    if(c.urban)f='#a8a29a';else if(viewMode===0)f=DEPTS[c.dept].col;else if(viewMode===1)f=SOILS[c.soil].col;else if(viewMode===2)f=ramp((c.q-.75)/.5,[222,150,110],[90,170,70]);else if(viewMode===3)f=ramp((c.pha-1500)/5000,[245,236,200],[190,80,60]);else f=ramp((c.ha-4)/50,[235,240,210],[60,120,80]);
     r.setAttribute('fill',f)}}
   const key=sel+'|'+owned().map(id=>{const o=S.own[id];return id+o.st+o.crop+o.b+(o.block?1:0)+(o.st==='grow'?Math.round(Math.min(1,(t-o.start)/(o.until-o.start))*8):'')}).join(',');
   if(key===ownKey)return;ownKey=key;
@@ -611,7 +613,7 @@ svg.addEventListener('wheel',e=>{e.preventDefault();gZoom(e.deltaY>0?.87:1.15,e.
 const zc=k=>{const r=svg.getBoundingClientRect();zoomAt(k,r.left+r.width/2,r.top+r.height/2)};
 $('#zin').onclick=()=>zc(.7);$('#zout').onclick=()=>zc(1.4);$('#zfit').onclick=fit;
 $('#view').onclick=()=>{viewMode=(viewMode+1)%VIEWS.length;$('#view').textContent='Vue : '+VIEWS[viewMode];paintCells();
-  const lg=$('#legend');lg.hidden=viewMode!==1&&viewMode!==2;lg.innerHTML=viewMode===1?Object.values(SOILS).map(x=>`<span><i style="background:${x.col}"></i>${x.n}</span>`).join(''):viewMode===2?'<span><i style="background:rgb(222,150,110)"></i>sol pauvre</span><span><i style="background:rgb(90,170,70)"></i>sol riche</span>':''};
+  const lg=$('#legend');lg.hidden=viewMode<1||viewMode>3;lg.innerHTML=viewMode===1?Object.values(SOILS).map(x=>`<span><i style="background:${x.col}"></i>${x.n}</span>`).join(''):viewMode===2?'<span><i style="background:rgb(222,150,110)"></i>sol pauvre</span><span><i style="background:rgb(90,170,70)"></i>sol riche</span>':viewMode===3?'<span><i style="background:rgb(245,236,200)"></i>bon marché</span><span><i style="background:rgb(190,80,60)"></i>cher</span>':''};
 window.addEventListener('resize',setVB);
 
 // ================= INTERFACE =================
@@ -622,6 +624,7 @@ function select(id){if(id!==sel)pend=null;sel=id;$('#hint').hidden=true;setTab('
 const stars=q=>{const n=Math.round((q-.75)/.5*4)+1;return'★'.repeat(n)+'☆'.repeat(5-n)};
 const timer=(a,b,label)=>`<div data-from="${a}" data-to="${b}"><div class="bar"><i></i></div><div class="sub">${label} · <b class="tl"></b></div></div>`;
 const cap1=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const priceTag=c=>c.val<.88?'<b class="dn">Sol pauvre · prix bas</b>':c.val<.98?'Sol moyen · prix modéré':c.val<1.08?'Bon sol · prix normal':'<b class="up">Excellente terre · prix élevé</b>';
 function soilBox(c){const S0=SOILS[c.soil];const ranks=Object.keys(CROPS).map(k=>[k,yieldPct(c,k)]).sort((a,b)=>b[1]-a[1]);
   const good=ranks.slice(0,3),bad=ranks.filter(x=>x[1]<95).slice(-3).reverse();
   return`<h3>🟫 Le sol</h3><div class="kv"><span>Type</span><span><b>${S0.n}</b></span><span>Fertilité</span><span>${stars(c.q)} ${Math.round(c.q*100)} %</span></div><div class="sub" style="margin:4px 0">${esc(S0.d)}</div>
@@ -663,7 +666,7 @@ function renderSheet(){
     h+=`<h2>${o?(o.b?BUILD[o.b].e+' '+BUILD[o.b].n:o.crop?CROPS[o.crop].e+' '+CROPS[o.crop].n:'Ton champ'):c.urban?'🏙️ '+esc(c.city.n):'Champ à vendre'}</h2><div class="sub">${DEPTS[c.dept].n} · près de ${esc(c.city.n)}${c.urban?'':' · <b>'+c.ha+' ha</b>'}</div>`;
     if(c.urban)h+=`<p>Zone urbaine — non constructible. Marché : ${esc(c.city.d)}.</p><button class="big" data-gomkt="${c.city.id}">Voir le marché</button>`;
     else{
-      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span></div>`+soilBox(c);
+      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span><span>Valeur</span><span>${priceTag(c)}</span></div>`+soilBox(c);
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=bdef(o.b,sel);
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
