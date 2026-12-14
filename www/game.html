@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612141200">
+<meta name="bf-version" content="202612141205">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -834,7 +834,7 @@ function renderSheet(){
     const hs=S.hist.slice(-12);const mx=Math.max(1,...hs.map(x=>Math.max(x.rev,x.cost)));
     {const R=costRates();h+=`<h3>Dépenses fixes actuelles</h3><ul class="ops">${[['🌾 Taxe foncière',R.land],['🏭 Entretien des bâtiments',R.bld],['🚜 Entretien du matériel',R.mach],['🏦 Intérêts de l\'emprunt',R.loan],['⚠️ Agios du découvert',R.od]].filter(x=>x[1]>.005).map(([n,v])=>`<li><span>${n}</span><b>${eur(v)}/min · ${eur(v*60)}/h</b></li>`).join('')}<li><span><b>Total</b></span><b>${eur(R.total)}/min · ${eur(R.total*60*8)} par nuit de 8 h</b></li></ul><div class="sub">Les semences, l'engrais, le carburant et les achats automatiques s'ajoutent quand ils servent.</div>`}
     h+=`<h3>Recettes et dépenses (tranches de 10 min)</h3>${hs.length?`<div class="chart">${hs.map(x=>`<div><i style="height:${x.rev/mx*100}%;background:var(--ok)"></i></div><div><i style="height:${x.cost/mx*100}%;background:var(--red);opacity:.7"></i></div>`).join('')}</div><div class="row sub"><span><b class="up">■</b> recettes</span><span><b class="dn">■</b> dépenses</span></div>`:'<div class="sub">Reviens dans quelques minutes.</div>'}`;
-    h+=`<h3>Banque</h3><div class="row"><button class="big" id="loan">Emprunter 100 k€</button><button class="big ghost" id="repay" ${S.debt<=0||S.money<50000?'disabled':''}>Rembourser 50 k€</button></div><div class="sub">Intérêts : 0,6 %/h. Découvert : 1,8 %/h (évite d'être dans le rouge).</div>`;
+    if(S.debt>0)h+=`<h3>Ancien emprunt à rembourser</h3><div class="kv"><span>Reste dû</span><span><b>${eur(S.debt)}</b> (intérêts 0,6 %/h)</span></div><div class="row" style="margin-top:6px"><button class="big ghost" id="repay" ${S.money<Math.min(50000,S.debt)?'disabled':''}>Rembourser ${eur(Math.min(50000,S.debt))}</button>${S.debt>50000?`<button class="big ghost" id="repayAll" ${S.money<S.debt?'disabled':''}>Tout rembourser</button>`:''}</div><div class="sub">La banque n'accorde plus de nouveaux prêts.</div>`;
     h+=`<h3>Sauvegarde</h3><div class="sub">Automatique à chaque action, toutes les 5 secondes et quand tu fermes l'appli. Pour changer d'appareil, copie ton code de sauvegarde.</div>
       <div class="row" style="margin-top:8px"><button class="big ghost" id="exp">Copier mon code de sauvegarde</button></div>
       <textarea id="impTxt" placeholder="Colle ici un code de sauvegarde" style="margin-top:8px"></textarea>
@@ -856,8 +856,7 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
     if(kind==='till'||kind==='sow')S.own[id].cycle=false;
     toast(`🚜 ${KN[kind]} lancé${kind==='fert'?' (épandage)':''} !`);addLog(`${KN[kind]}${crop&&kind!=='till'?' : '+CROPS[crop].n:''} (${BYID[id].ha} ha)`);pend=null;save();render(1);return}
   if(t.id==='autobuy'){S.autobuy=t.checked;save();return}
-  if(t.id==='loan'){if(S.debt>=3000000){toast("Plafond d'emprunt atteint (3 M€)");return}S.debt+=100000;S.money+=100000;addLog('Emprunt de 100 k€');save();render(1);return}
-  if(t.id==='repay'){S.debt-=50000;S.money-=50000;addLog('Remboursement de 50 k€');save();render(1);return}
+  if(t.id==='repay'||t.id==='repayAll'){const v=t.id==='repayAll'?S.debt:Math.min(50000,S.debt);if(S.money<v)return toast("Pas assez d'argent");S.debt-=v;S.money-=v;addLog(`Remboursement de ${eur(v)}`);save();render(1);return}
   if(t.id==='exp'){const c=code();const ta=$('#impTxt');ta.value=c;ta.select();try{navigator.clipboard.writeText(c).then(()=>toast('Code copié !'),()=>toast('Code affiché : copie-le'))}catch(err){toast('Code affiché : copie-le')}return}
   if(t.id==='imp'){try{const s=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!s.own||!s.ts)throw 0;S=s;norm();sel=null;catchUp(true);toast('Partie chargée !')}catch(err){toast('Code invalide')}return}
   const d=t.dataset;
