@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612140250">
+<meta name="bf-version" content="202612140310">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -582,22 +582,22 @@ function catchUp(show){const gap=now()-S.ts;const m0=S.money,h0=S.nh||0;advance(
   dirty=true;render()}
 
 // ================= ACTIONS =================
-function buyLand(id){const c=BYID[id];if(c.urban||S.own[id])return;if(S.money<c.price){toast("Pas assez d'argent — passe par la banque");return}S.money-=c.price;S.own[id]={crop:null,st:'empty',auto:true,fert:true};pend=null;addLog(`Achat de ${c.ha} ha près de ${c.city.n} (${eur(c.price)})`);toast(c.ha+' ha achetés !');save();render()}
+function buyLand(id){const c=BYID[id];if(c.urban||S.own[id])return;if(S.money<c.price){toast("Pas assez d'argent — passe par la banque");return}S.money-=c.price;S.own[id]={crop:null,st:'empty',auto:true,fert:true};pend=null;addLog(`Achat de ${c.ha} ha près de ${c.city.n} (${eur(c.price)})`);toast(c.ha+' ha achetés !');save();render(1)}
 function freeMach(id){for(const m of S.mach)if(m.job===id){m.busy=0;m.job=null}}
-function sellLand(id){const c=BYID[id],o=S.own[id];let v=c.price*.9;if(o.b){v+=bdef(o.b,id).c*.4}freeMach(id);delete S.own[id];S.money+=v;checkRoom();addLog(`${c.ha} ha revendus près de ${c.city.n} (${eur(v)})`);toast('Parcelle revendue');save();render()}
-function build(id,b){const B=bdef(b,id);if(S.money<B.c){toast("Pas assez d'argent");return}freeMach(id);S.money-=B.c;S.own[id]={b};addLog(`Construction : ${B.n} près de ${BYID[id].city.n}`);toast(B.n+' construit(e) !');save();render()}
+function sellLand(id){const c=BYID[id],o=S.own[id];let v=c.price*.9;if(o.b){v+=bdef(o.b,id).c*.4}freeMach(id);delete S.own[id];S.money+=v;checkRoom();addLog(`${c.ha} ha revendus près de ${c.city.n} (${eur(v)})`);toast('Parcelle revendue');save();render(1)}
+function build(id,b){const B=bdef(b,id);if(S.money<B.c){toast("Pas assez d'argent");return}freeMach(id);S.money-=B.c;S.own[id]={b};addLog(`Construction : ${B.n} près de ${BYID[id].city.n}`);toast(B.n+' construit(e) !');save();render(1)}
 function checkRoom(){for(const a in ANIMALS){const ex=S.anim[a]-room(a);if(ex>0){S.anim[a]-=ex;S.money+=ex*ANIMALS[a].c*.7;addLog(`${ex} ${ANIMALS[a].n.toLowerCase()}(s) vendue(s) faute de place`)}}}
-function demolish(id){const o=S.own[id];S.money+=bdef(o.b,id).c*.4;addLog(`Démolition : ${BUILD[o.b].n}`);S.own[id]={crop:null,st:'empty',auto:true,fert:true};delete S.last[id];checkRoom();save();render()}
-function sellProd(p,city,frac){const q=S.stock[p]*frac;if(q<.01)return;const v=q*price(p,city);earn(v);S.stock[p]-=q;const c=CITIES.find(x=>x.id===city);addLog(`Vente à ${c.n} : ${fmt1(q)} t ${PRODUCTS[p].n.toLowerCase()} → ${eur(v)}`);toast(`+${eur(v)}`);save();render()}
-function buyMach(k){const d=MACH[k];if(S.money<d.c){toast("Pas assez d'argent");return}S.money-=d.c;S.mach.push({uid:S.uid++,k,t:now()});addLog(`Achat : ${d.n} (${eur(d.c)})`);toast(d.n+' acheté(e) !');save();render()}
-function sellMach(uid){const i=S.mach.findIndex(m=>m.uid===uid);if(i<0)return;const m=S.mach[i];if((m.busy||0)>now()){toast('Au travail : attends la fin du chantier');return}const v=machVal(m);S.money+=v;S.mach.splice(i,1);addLog(`Revente : ${MACH[m.k].n} (${eur(v)})`);toast('Vendu : +'+eur(v));save();render()}
+function demolish(id){const o=S.own[id];S.money+=bdef(o.b,id).c*.4;addLog(`Démolition : ${BUILD[o.b].n}`);S.own[id]={crop:null,st:'empty',auto:true,fert:true};delete S.last[id];checkRoom();save();render(1)}
+function sellProd(p,city,frac){const q=S.stock[p]*frac;if(q<.01)return;const v=q*price(p,city);earn(v);S.stock[p]-=q;const c=CITIES.find(x=>x.id===city);addLog(`Vente à ${c.n} : ${fmt1(q)} t ${PRODUCTS[p].n.toLowerCase()} → ${eur(v)}`);toast(`+${eur(v)}`);save();render(1)}
+function buyMach(k){const d=MACH[k];if(S.money<d.c){toast("Pas assez d'argent");return}S.money-=d.c;S.mach.push({uid:S.uid++,k,t:now()});addLog(`Achat : ${d.n} (${eur(d.c)})`);toast(d.n+' acheté(e) !');save();render(1)}
+function sellMach(uid){const i=S.mach.findIndex(m=>m.uid===uid);if(i<0)return;const m=S.mach[i];if((m.busy||0)>now()){toast('Au travail : attends la fin du chantier');return}const v=machVal(m);S.money+=v;S.mach.splice(i,1);addLog(`Revente : ${MACH[m.k].n} (${eur(v)})`);toast('Vendu : +'+eur(v));save();render(1)}
 function shop(kind,k,q){let cost=0;
   if(kind==='seed'){cost=q*CROPS[k].seed;if(S.money<cost)return toast("Pas assez d'argent");S.seeds[k]=(S.seeds[k]||0)+q}
   else if(kind==='engrais'){cost=q*ENGRAIS.p;if(S.money<cost)return toast("Pas assez d'argent");S.engrais+=q}
-  else if(kind==='aliment'){cost=q*price('aliment')*1.1;if(S.money<cost)return toast("Pas assez d'argent");S.stock.aliment+=q}
+  else if(kind==='aliment'||kind==='feed'){const p=kind==='aliment'?'aliment':k;const fr=freeIn(PRODUCTS[p].cat);if(fr<=.01)return toast(`Plus de place : ${CATS[PRODUCTS[p].cat].n.toLowerCase()} plein`);q=Math.min(q,fr);const u=price(p)*1.1;cost=q*u;if(S.money<cost){q=Math.floor(S.money/u);cost=q*u;if(q<=0)return toast("Pas assez d'argent")}S.stock[p]+=q;toast(`+${fmt1(q)} t ${PRODUCTS[p].n.toLowerCase()} · −${eur(cost)}`);spend(cost);save();render(1);return}
   else if(kind==='anim'){if(q>0){q=Math.min(q,room(k)-S.anim[k]);if(q<=0)return toast(`Construis d'abord : ${BUILD[ANIMALS[k].b].n}`);cost=q*ANIMALS[k].c;if(S.money<cost){q=Math.floor(S.money/ANIMALS[k].c);cost=q*ANIMALS[k].c;if(q<=0)return toast("Pas assez d'argent")}S.anim[k]+=q}
     else{q=Math.max(q,-S.anim[k]);if(!q)return;cost=q*ANIMALS[k].c*.7;S.anim[k]+=q}}
-  spend(cost);toast(cost>=0?`−${eur(cost)}`:`+${eur(-cost)}`);save();render()}
+  spend(cost);toast(cost>=0?`−${eur(cost)}`:`+${eur(-cost)}`);save();render(1)}
 
 // ================= CARTE (rendu) =================
 const svg=$('#map');
@@ -722,12 +722,12 @@ function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[i
   return h}
 const rate=t=>{const kg=t*1000;return t>=1?fmt1(t)+' t/min':kg>=1?fmt1(kg)+' kg/min':kg*60>=.1?fmt1(kg*60)+' kg/h':'≈ 0'};
 // consommation et production d'un troupeau (pour un animal, puis pour tout le troupeau logé)
-function herdBox(a){const A=ANIMALS[a],n=Math.min(S.anim[a],room(a)),r=S.last['a_'+a],pn=p=>PRODUCTS[p].n.toLowerCase();
+function herdBox(a,shopBtns){const A=ANIMALS[a],n=Math.min(S.anim[a],room(a)),r=S.last['a_'+a],pn=p=>PRODUCTS[p].n.toLowerCase();
   let h=`<div class="sub">Par animal : mange ${Object.entries(A.in).map(([p,v])=>rate(v)+' '+pn(p)).join(' + ')} · donne ${Object.entries(A.out).map(([p,v])=>rate(v)+' '+pn(p)).join(', ')}</div>`;
   if(!n)return h+(S.anim[a]&&!room(a)?'<div class="blk">⚠️ Aucune place : construis un bâtiment</div>':'');
   h+=`<div class="sub" style="margin-top:4px"><b>Ton troupeau (${fmt(n)})</b></div>`;
   h+=Object.entries(A.in).map(([p,v])=>{const need=v*n,have=S.stock[p],auto=p==='aliment'&&S.autobuy;const ok=have>=need||auto;
-    return`<div class="need ${ok?'ok':'ko'}">${ok?'✓':'✗'} Mange ${rate(need)} ${pn(p)} · stock ${fmt1(have)} t${have>0?` (≈ ${dur(have/need*MIN)} de réserve)`:''}${auto&&have<need?' · acheté automatiquement':''}</div>`}).join('');
+    return`<div class="need ${ok?'ok':'ko'}">${ok?'✓':'✗'} Mange ${rate(need)} ${pn(p)} · stock ${fmt1(have)} t${have>0?` (≈ ${dur(have/need*MIN)} de réserve)`:''}${auto&&have<need?' · acheté automatiquement':''}</div>`+(shopBtns?`<div class="acts" style="margin:2px 0 6px">${[[1,'1 h'],[4,'4 h'],[12,'12 h']].map(([hh,l])=>{const q=Math.ceil(need*60*hh);return`<button data-shop="feed" data-k="${p}" data-q="${q}">+${l} · ${fmt(q)} t · ${eur(q*price(p)*1.1)}</button>`}).join('')}</div>`:'')}).join('');
   const k=r==null?1:r;
   h+=`<div class="need ${k>=.999?'ok':'ko'}">${k>=.999?'✓':'⚠️'} Produit ${Object.entries(A.out).map(([p,v])=>(k<=0?'0':rate(v*n*k))+' '+pn(p)+(k<.999?` (max ${rate(v*n)})`:'')).join(', ')}${k<.999?` · ${Math.round(k*100)} % (${needMissing(A.b).length?'matériel manquant':Object.keys(A.out).some(p=>freeIn(PRODUCTS[p].cat)<1)?'stockage plein':'pas assez à manger'})`:''}</div>`;
   return h}
@@ -808,7 +808,7 @@ function renderSheet(){
     if(scat==='intrants'){const ap=price('aliment')*1.1;h+=`<div class="prod"><div><b>🧪 Engrais</b><div class="sub">${eur(ENGRAIS.p)}/t · ${ENGRAIS.dose} t/ha · en stock : ${fmt1(S.engrais)} t</div></div><div></div><div class="acts">${[5,20,50].map(q=>`<button data-shop="engrais" data-q="${q}" ${S.money<q*ENGRAIS.p?'disabled':''}>+${q} t · ${eur(q*ENGRAIS.p)}</button>`).join('')}</div></div>`;
       h+=`<div class="prod"><div><b>🧺 Aliment bétail</b><div class="sub">${eur(ap)}/t (coopérative) · en stock : ${fmt1(S.stock.aliment)} t</div></div><div></div><div class="acts">${[10,50,200].map(q=>`<button data-shop="aliment" data-q="${q}" ${S.money<q*ap?'disabled':''}>+${q} t · ${eur(q*ap)}</button>`).join('')}</div></div>`;
       h+=`<label class="tog"><input type="checkbox" id="autobuy" ${S.autobuy?'checked':''}> Acheter tout seul l'aliment bétail qui manque aux animaux (+30 %). Tout le reste (pommes, lait, céréales, ensilage, semences, engrais) n'est jamais acheté à ta place.</label>`}
-    if(scat==='anim')h+=Object.entries(ANIMALS).map(([k,A])=>{const rm=room(k);const r=S.last['a_'+k];return`<div class="prod"><div><b>${A.e} ${A.n}</b><div class="sub">${eur(A.c)} · ${fmt(S.anim[k])} / ${fmt(rm)} places${rm?'':` — construis : ${BUILD[A.b].n}`}</div>${herdBox(k)}</div></div><div></div><div class="acts"><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?-500:-10}" ${S.anim[k]?'':'disabled'}>−${k==='poule'?500:10}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?100:1}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?100:1}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?1000:10}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?1000:10}</button><button data-shop="anim" data-k="${k}" data-q="99999" ${rm>S.anim[k]?'':'disabled'}>Remplir</button></div></div>`}).join('');
+    if(scat==='anim')h+=Object.entries(ANIMALS).map(([k,A])=>{const rm=room(k);const r=S.last['a_'+k];return`<div class="prod"><div><b>${A.e} ${A.n}</b><div class="sub">${eur(A.c)} · ${fmt(S.anim[k])} / ${fmt(rm)} places${rm?'':` — construis : ${BUILD[A.b].n}`}</div>${herdBox(k,1)}</div><div></div><div class="acts"><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?-500:-10}" ${S.anim[k]?'':'disabled'}>−${k==='poule'?500:10}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?100:1}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?100:1}</button><button data-shop="anim" data-k="${k}" data-q="${k==='poule'?1000:10}" ${rm>S.anim[k]?'':'disabled'}>+${k==='poule'?1000:10}</button><button data-shop="anim" data-k="${k}" data-q="99999" ${rm>S.anim[k]?'':'disabled'}>Remplir</button></div></div>`}).join('');
   }
   else if(tab==='materiel'){const tr=tractors();const val=S.mach.reduce((a,m)=>a+machVal(m),0);const upk=S.mach.reduce((a,m)=>a+MACH[m.k].c*.00004,0);
     h+=`<h2>Matériel</h2><div class="kv" style="margin-top:8px"><span>Tracteurs</span><span>${tr.length} (${fmt(tr.reduce((a,m)=>a+MACH[m.k].hp,0))} ch au total)</span><span>Outils</span><span>${S.mach.length-tr.length}</span><span>Valeur</span><span>${eur(val)}</span><span>Entretien</span><span>${eur(upk)}/min</span></div>`;
@@ -848,10 +848,10 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(t.id==='pcancel'){pend=null;renderSheet();return}
   if(t.id==='go'&&pend){const{id,kind,crop,fert,plan}=pend;const P=launch(id,kind,crop,fert,plan,now());if(P){toast('Il manque : '+P[0].txt);return}
     if(kind==='till'||kind==='sow')S.own[id].cycle=false;
-    toast(`🚜 ${KN[kind]} lancé${kind==='fert'?' (épandage)':''} !`);addLog(`${KN[kind]}${crop&&kind!=='till'?' : '+CROPS[crop].n:''} (${BYID[id].ha} ha)`);pend=null;save();render();return}
+    toast(`🚜 ${KN[kind]} lancé${kind==='fert'?' (épandage)':''} !`);addLog(`${KN[kind]}${crop&&kind!=='till'?' : '+CROPS[crop].n:''} (${BYID[id].ha} ha)`);pend=null;save();render(1);return}
   if(t.id==='autobuy'){S.autobuy=t.checked;save();return}
-  if(t.id==='loan'){if(S.debt>=3000000){toast("Plafond d'emprunt atteint (3 M€)");return}S.debt+=100000;S.money+=100000;addLog('Emprunt de 100 k€');save();render();return}
-  if(t.id==='repay'){S.debt-=50000;S.money-=50000;addLog('Remboursement de 50 k€');save();render();return}
+  if(t.id==='loan'){if(S.debt>=3000000){toast("Plafond d'emprunt atteint (3 M€)");return}S.debt+=100000;S.money+=100000;addLog('Emprunt de 100 k€');save();render(1);return}
+  if(t.id==='repay'){S.debt-=50000;S.money-=50000;addLog('Remboursement de 50 k€');save();render(1);return}
   if(t.id==='exp'){const c=code();const ta=$('#impTxt');ta.value=c;ta.select();try{navigator.clipboard.writeText(c).then(()=>toast('Code copié !'),()=>toast('Code affiché : copie-le'))}catch(err){toast('Code affiché : copie-le')}return}
   if(t.id==='imp'){try{const s=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!s.own||!s.ts)throw 0;S=s;norm();sel=null;catchUp(true);toast('Partie chargée !')}catch(err){toast('Code invalide')}return}
   const d=t.dataset;
@@ -876,13 +876,16 @@ sheet.addEventListener('click',e=>{const t=e.target.closest('button,input');if(!
   if(d.confirm){if(!d.ok){d.ok=1;t.textContent='Confirmer ?';return}
     if(d.confirm==='sell'){sellLand(sel);sel=null;paintCells();renderSheet()}
     if(d.confirm==='demolish')demolish(sel);
-    if(d.confirm==='destroy'){const o=S.own[sel];Object.assign(o,{st:'empty',crop:null,until:null,fjob:null,fertOk:false,stub:true,cycle:false,block:null});freeMach(sel);pend=null;addLog(`Culture détruite (${BYID[sel].ha} ha)`);save();render()}
+    if(d.confirm==='destroy'){const o=S.own[sel];Object.assign(o,{st:'empty',crop:null,until:null,fjob:null,fertOk:false,stub:true,cycle:false,block:null});freeMach(sel);pend=null;addLog(`Culture détruite (${BYID[sel].ha} ha)`);save();render(1)}
     if(d.confirm==='reset'){S=fresh();norm();sel=null;pend=null;save();setTab('carte');render();toast('Nouvelle partie !')}}
 });
 function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));renderSheet();sheet.scrollTop=0}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 function header(){$('#money').textContent=eur(S.money);$('#money').classList.toggle('neg',S.money<0);const w=wxAt(now());$('#wx').textContent=w.e;$('#wx').title=w.n}
-function render(){header();paintCells();const st=sheet.scrollTop;renderSheet();sheet.scrollTop=st;dirty=false}
+let touchT=0;
+sheet.addEventListener('pointerdown',()=>{touchT=Date.now()+1500});
+sheet.addEventListener('scroll',()=>{touchT=Math.max(touchT,Date.now()+800)},{passive:true});
+function render(force){header();paintCells();if(!force&&Date.now()<touchT){dirty=true;return}const st=sheet.scrollTop;renderSheet();sheet.scrollTop=st;dirty=false}
 function tickUI(){const t=now();
   sheet.querySelectorAll('[data-to]').forEach(el=>{const a=+el.dataset.from,b=+el.dataset.to;el.querySelector('i').style.width=Math.min(100,(t-a)/(b-a)*100)+'%';el.querySelector('.tl').textContent='encore '+dur(b-t)});
   sheet.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=dur(+el.dataset.cd-t)})}
