@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612140310">
+<meta name="bf-version" content="202612141200">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -249,7 +249,8 @@ for(const k in CROPS){CROPS[k].y*=ECO;CROPS[k].seed=Math.round(CROPS[k].seed*ECO
 ENGRAIS.dose*=ECO;
 const sc=o=>{for(const k in o)o[k]*=ECO};
 for(const a in ANIMALS){sc(ANIMALS[a].in);sc(ANIMALS[a].out)}
-for(const b in BUILD){const B=BUILD[b];if(B.in)sc(B.in);if(B.out)sc(B.out);if(B.cash)B.cash*=ECO}
+for(const b in BUILD){const B=BUILD[b];if(B.in)sc(B.in);if(B.out)sc(B.out);if(B.cash)B.cash*=ECO;B.up*=ECO}
+const LOAN=.0001,OVERDRAFT=.0003,LANDTAX=.2,MACHUP=.00002;
 const FUEL=.2*ECO;
 const ORDER=['usine','huilerie','moulinble','minoterie','malterie','flocons','cidrerie','laiterie','fromagerie','boulangerie','patisserie','creperie','brasserie','methaniseur','eolienne','rucher'];
 const BGRP=[['Stockage',['silo','silens','hangar']],['Élevage',['etable','porcherie','poulailler','bergerie','chevrerie','haras','rucher']],['Céréales & graines',['usine','moulinble','boulangerie','patisserie','malterie','brasserie','huilerie','flocons']],['Lait, fruits & spécialités',['laiterie','fromagerie','minoterie','creperie','cidrerie']],['Énergie',['methaniseur','eolienne']]];
@@ -434,7 +435,7 @@ function norm(){for(const p in PRODUCTS)if(S.stock[p]==null)S.stock[p]=0;for(con
 let migr=0,dirty=true;
 S=load();const firstRun=!S;if(!S)S=fresh();norm();
 if(!firstRun&&!S.fast3){const t=now();const cut=u=>u&&u>t?t+(u-t)/3:u;for(const id in S.own){const o=S.own[id];if(o.until&&o.until>t){o.start=t-(t-o.start)/3;o.until=cut(o.until)}}for(const m of S.mach)m.busy=cut(m.busy)}
-S.fast3=1;for(const id in S.own){const o=S.own[id];if(o.wantSow){o.cycle=true;o.stub=true;delete o.wantSow}}if(!S.ab2){S.autobuy=false;S.ab2=1}
+S.fast3=1;if(!S.fix1){if(S.money<0){addLog(`Correction de l'équilibrage : découvert de ${eur(-S.money)} effacé (ancien calcul des intérêts et de l'entretien)`);S.money=0;S.fixMsg=1}S.fix1=1}for(const id in S.own){const o=S.own[id];if(o.wantSow){o.cycle=true;o.stub=true;delete o.wantSow}}if(!S.ab2){S.autobuy=false;S.ab2=1}
 // champ offert : au début d'une partie (et une fois pour les parties déjà commencées)
 let giftId=null;
 if((S.v||3)<5||firstRun){const c=PARCELS.filter(p=>!p.urban&&!S.own[p.id]&&p.ha>=15&&p.ha<=26&&p.q>=.95&&['limon','leon','schiste'].includes(p.soil));const p=c[Math.floor(Math.random()*c.length)];
@@ -560,16 +561,20 @@ function feed(inputs,mult,dt,t,buy){
     else{const have=S.stock[k];if(have>=n)S.stock[k]-=n;else{S.stock[k]=0;if(canBuy(k))spend((n-have)*price(k,null,t)*1.3,t)}}}
   return ratio}
 const flowerBoost=()=>Math.min(3,1+.4*fields().filter(id=>{const o=S.own[id];return['colza','sarrasin','prairie','verger'].includes(o.crop)&&['grow','ready'].includes(o.st)}).length);
+// dépenses par minute, détaillées (un bâtiment à l'arrêt ne coûte que 25 % de son entretien)
+function costRates(){const r={land:0,bld:0,mach:0,loan:S.debt*LOAN,od:S.money<0?-S.money*OVERDRAFT:0};
+  for(const id of owned()){const o=S.own[id];r.land+=LANDTAX*BYID[id].ha;if(o.b){const B=bdef(o.b,id);let act=1;
+    if(B.hold){const a=Object.keys(B.hold)[0];act=S.anim[a]>0?(S.last['a_'+a]??1):0}else if(B.in||B.out||B.cash)act=S.last[id]??1;
+    r.bld+=B.up*(.25+.75*Math.max(0,Math.min(1,act)))}}
+  for(const m of S.mach)r.mach+=MACH[m.k].c*MACHUP;
+  r.total=r.land+r.bld+r.mach+r.loan+r.od;return r}
 function continuous(dt,t){
   if(dt<=0)return;
   for(const a in ANIMALS){const n=Math.min(S.anim[a],room(a));if(!n)continue;const A=ANIMALS[a];if(needMissing(A.b).length){S.last['a_'+a]=0;continue}let r0=1;for(const k in A.out){const need=A.out[k]*n*dt;if(need>0)r0=Math.min(r0,freeIn(PRODUCTS[k].cat)/need)}r0=Math.max(0,r0);const r=r0>0?feed(A.in,n*r0,dt,t,S.autobuy?['aliment']:null)*r0:0;S.full=S.full||r0<1;for(const k in A.out)S.stock[k]+=A.out[k]*n*dt*r;S.last['a_'+a]=r}
   for(const b of ORDER)for(const id of owned())if(S.own[id].b===b){const B=bdef(b,id);let r=1,r0=1;if(B.out)for(const k in B.out){const need=B.out[k]*dt;if(need>0)r0=Math.min(r0,freeIn(PRODUCTS[k].cat)/need)}r0=Math.max(0,r0);if(r0<1)S.full=1;if(needMissing(b).length||r0<=0)r=0;else if(B.in)r=feed(B.in,r0,dt,t,null)*r0;else r=r0;if(B.out)for(const k in B.out)S.stock[k]+=B.out[k]*dt*r;
     if(b==='rucher'){const k=flowerBoost();for(const p in B.out)S.stock[p]+=B.out[p]*dt*r*(k-1)}
     if(B.cash){let c=B.cash*dt*r;if(b==='eolienne')c*=wxAt(t).v*(BYID[id].dept===0?1.2:1);earn(c,t)}S.last[id]=r}
-  let up=0;for(const id of owned()){const o=S.own[id];up+=.2*BYID[id].ha;if(o.b)up+=bdef(o.b,id).up}
-  for(const m of S.mach)up+=MACH[m.k].c*.00004;
-  up+=S.debt*.0005;if(S.money<0)up+=-S.money*.002;
-  spend(up*dt,t);
+  const R=costRates();spend(R.total*dt,t);
   // stockage plein : rien n'est vendu à ta place, les récoltes et productions attendent qu'il y ait de la place
 }
 function advance(to){
@@ -827,8 +832,9 @@ function renderSheet(){
     h+=`<h3>Stocks</h3>`;for(const cat in CATS){const u=used(cat),c=cp[cat];h+=`<div class="row sub"><span>${CATS[cat].n}</span><span>${fmt(u)} / ${fmt(c)} t</span></div><div class="bar"><i class="${u>c*.9?'warn':''}" style="width:${c?Math.min(100,u/c*100):0}%"></i></div>`}
     const sd=Object.entries(S.seeds).filter(([k,v])=>v>0);h+=`<div class="sub">Semences : ${sd.length?sd.map(([k,v])=>`${CROPS[k].n.toLowerCase()} ${fmt(v)} ha`).join(', '):'aucune'} · engrais ${fmt1(S.engrais)} t</div>`;
     const hs=S.hist.slice(-12);const mx=Math.max(1,...hs.map(x=>Math.max(x.rev,x.cost)));
+    {const R=costRates();h+=`<h3>Dépenses fixes actuelles</h3><ul class="ops">${[['🌾 Taxe foncière',R.land],['🏭 Entretien des bâtiments',R.bld],['🚜 Entretien du matériel',R.mach],['🏦 Intérêts de l\'emprunt',R.loan],['⚠️ Agios du découvert',R.od]].filter(x=>x[1]>.005).map(([n,v])=>`<li><span>${n}</span><b>${eur(v)}/min · ${eur(v*60)}/h</b></li>`).join('')}<li><span><b>Total</b></span><b>${eur(R.total)}/min · ${eur(R.total*60*8)} par nuit de 8 h</b></li></ul><div class="sub">Les semences, l'engrais, le carburant et les achats automatiques s'ajoutent quand ils servent.</div>`}
     h+=`<h3>Recettes et dépenses (tranches de 10 min)</h3>${hs.length?`<div class="chart">${hs.map(x=>`<div><i style="height:${x.rev/mx*100}%;background:var(--ok)"></i></div><div><i style="height:${x.cost/mx*100}%;background:var(--red);opacity:.7"></i></div>`).join('')}</div><div class="row sub"><span><b class="up">■</b> recettes</span><span><b class="dn">■</b> dépenses</span></div>`:'<div class="sub">Reviens dans quelques minutes.</div>'}`;
-    h+=`<h3>Banque</h3><div class="row"><button class="big" id="loan">Emprunter 100 k€</button><button class="big ghost" id="repay" ${S.debt<=0||S.money<50000?'disabled':''}>Rembourser 50 k€</button></div><div class="sub">Intérêts : 0,05 %/min. Découvert : 0,2 %/min.</div>`;
+    h+=`<h3>Banque</h3><div class="row"><button class="big" id="loan">Emprunter 100 k€</button><button class="big ghost" id="repay" ${S.debt<=0||S.money<50000?'disabled':''}>Rembourser 50 k€</button></div><div class="sub">Intérêts : 0,6 %/h. Découvert : 1,8 %/h (évite d'être dans le rouge).</div>`;
     h+=`<h3>Sauvegarde</h3><div class="sub">Automatique à chaque action, toutes les 5 secondes et quand tu fermes l'appli. Pour changer d'appareil, copie ton code de sauvegarde.</div>
       <div class="row" style="margin-top:8px"><button class="big ghost" id="exp">Copier mon code de sauvegarde</button></div>
       <textarea id="impTxt" placeholder="Colle ici un code de sauvegarde" style="margin-top:8px"></textarea>
@@ -901,7 +907,7 @@ function focusField(id){const c=BYID[id],r=svg.getBoundingClientRect(),ar=r.widt
 $('#introGo').onclick=()=>{$('#intro').hidden=true;save();if(giftId){focusField(giftId);toast('🎁 Ton premier champ est offert !')}};
 $('#awayGo').onclick=()=>{$('#away').hidden=true};
 
-buildMap();requestAnimationFrame(()=>{fit();if(firstRun){$('#intro').hidden=false;render()}else catchUp(true);ticker();if(migr){toast('Nouvelle carte : tes anciens champs ont été remboursés');setTab('ferme')}else if(giftId&&!firstRun){focusField(giftId);toast('🎁 Cadeau : un champ offert !')}save()});
+buildMap();requestAnimationFrame(()=>{fit();if(firstRun){$('#intro').hidden=false;render()}else catchUp(true);ticker();if(S.fixMsg){delete S.fixMsg;toast('Découvert effacé : l\'ancien calcul était trop dur');setTab('ferme')}else if(migr){toast('Nouvelle carte : tes anciens champs ont été remboursés');setTab('ferme')}else if(giftId&&!firstRun){focusField(giftId);toast('🎁 Cadeau : un champ offert !')}save()});
 }
 </script>
 </body>
