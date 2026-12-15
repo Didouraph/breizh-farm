@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612150420">
+<meta name="bf-version" content="202612150425">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -763,7 +763,7 @@ function renderSheet(){
     h+=`<h2>${o?(o.b?BUILD[o.b].e+' '+BUILD[o.b].n:o.crop?CROPS[o.crop].e+' '+CROPS[o.crop].n:'Ton champ'):c.urban?'🏙️ '+esc(c.city.n):'Champ à vendre'}</h2><div class="sub">${DEPTS[c.dept].n} · près de ${esc(c.city.n)}${c.urban?'':' · <b>'+c.ha+' ha</b>'}</div>`;
     if(c.urban)h+=`<p>Zone urbaine — non constructible. Marché : ${esc(c.city.d)}.</p><button class="big" data-gomkt="${c.city.id}">Voir le marché</button>`;
     else{
-      h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span><span>Valeur</span><span>${priceTag(c)}</span></div>`+(o?'':soilBox(c));
+      if(!(o&&o.b))h+=`<div class="kv" style="margin-top:8px"><span>Surface</span><span>${c.ha} ha · pousse en ${dur(growMs(c.ha))}</span><span>Prix</span><span>${eur(c.price)} (${fmt(c.pha)} €/ha)</span><span>Valeur</span><span>${priceTag(c)}</span></div>`+(o?'':soilBox(c));
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=bdef(o.b,sel);
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
