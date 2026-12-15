@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612150425">
+<meta name="bf-version" content="202612151900">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -185,14 +185,15 @@ const OPS={
  moisson:{n:'Moisson',roles:['moissonneuse','coupe','benne'],eta:140},
  moissonMais:{n:'Récolte du maïs grain',roles:['moissonneuse','cueilleur','benne'],eta:160},
  ensilage:{n:'Ensilage du maïs',roles:['ensileuse','becmais','benne'],eta:230},
- herbe:{n:"Herbe à l'autochargeuse ou à la presse (foin ou ensilage)",roles:['faucheuse','andaineur','collecte'],eta:90},
+ herbeFoin:{n:'Foin : faucher, faner, andainer, presser en balles rondes',roles:['faucheuse','faneuse','andaineur','pressefoin'],eta:95},
+ herbe:{n:"Ensilage : faucher, andainer, presse-enrubanneuse ou autochargeuse",roles:['faucheuse','andaineur','collecte'],eta:90},
  bale:{n:'Pressage de la paille',roles:['baler'],eta:40},
- herbeEns:{n:"Ensilage d'herbe à l'ensileuse",roles:['faucheuse','andaineur','ensileuse','pickup','benne'],eta:120},
+ herbeEns:{n:"Ensilage à l'ensileuse (avec pick-up)",roles:['faucheuse','andaineur','ensileuse','pickup','benne'],eta:120},
  arrachage:{n:'Arrachage',roles:['arracheuse','benne'],eta:350},
  recolteLeg:{n:'Récolte des légumes',roles:['plateforme'],eta:600},
  pommes:{n:'Ramassage des pommes',roles:['ramasseuse'],eta:250}
 };
-const ROLE_N={baler:'presse ou autochargeuse',sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'autochargeuse ou presse',becmais:'bec à maïs (pour ensileuse)',pickup:'pick-up à herbe (pour ensileuse)',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
+const ROLE_N={baler:'presse ou autochargeuse',pressefoin:'presse à balles rondes',faneuse:'faneuse',sol:'outil de travail du sol',semoir:'semoir',monograine:'semoir monograine',planteuse:'planteuse',repiqueuse:'repiqueuse',epandeur:"épandeur ou pulvérisateur",moissonneuse:'moissonneuse-batteuse',coupe:'coupe à céréales',cueilleur:'cueilleur à maïs',benne:'benne',ensileuse:'ensileuse',faucheuse:'faucheuse',andaineur:'andaineur',collecte:'presse-enrubanneuse ou autochargeuse',becmais:'bec à maïs (pour ensileuse)',pickup:'pick-up à herbe (pour ensileuse)',arracheuse:'arracheuse',plateforme:'plateforme de récolte',ramasseuse:'ramasseuse à pommes',melangeuse:'mélangeuse',lisier:'tonne à lisier',manut:'télescopique'};
 // seed = prix des semences €/ha ; y = t/ha ; grow = multiplicateur de pousse (1 ha = 20 s)
 const CROPS={
  ble:{n:'Blé tendre',y:7.5,seed:140,out:'ble',col:'#e0b94a',e:'🌾',sop:'semis',hv:'moisson'},
@@ -204,7 +205,7 @@ const CROPS={
  sarrasin:{n:'Blé noir',y:1.8,seed:90,out:'sarrasin',col:'#d496b4',e:'🌸',sop:'semis',hv:'moisson'},
  pdt:{n:'Pomme de terre',y:42,seed:2000,out:'pdt',col:'#a98656',e:'🥔',leg:1,sop:'planteuse',hv:'arrachage'},
  choufleur:{n:'Chou-fleur',y:22,seed:1500,out:'choufleur',col:'#86b892',e:'🥦',leg:1,sop:'repiquage',hv:'recolteLeg'},
- prairie:{n:'Prairie (herbe)',perm:1,est:1,y:4,seed:150,out:'ensilage',col:'#4a8f3c',e:'🌿',sop:'semis',hv:['herbe','herbeEns']},
+ prairie:{n:'Prairie (herbe)',perm:1,est:1,y:4,seed:150,out:'ensilage',col:'#4a8f3c',e:'🌿',sop:'semis',hv:['herbeFoin','herbe','herbeEns']},
  verger:{n:'Verger à cidre',perm:1,est:3,y:25,seed:9000,out:'pommes',col:'#6a8a36',e:'🍎',sop:null,hv:'pommes'}
 };
 const ANIMALS={
@@ -310,7 +311,9 @@ const MACH={
  fauch9:{n:'Combiné faucheuses 9 m',cat:'fourrage',roles:['faucheuse'],req:180,cap:9,c:62000},
  andain:{n:'Andaineur 2 rotors',cat:'fourrage',roles:['andaineur'],req:90,cap:5.5,c:19000},
  andain4:{n:'Andaineur 4 rotors',cat:'fourrage',roles:['andaineur'],req:130,cap:10,c:52000},
- pressR:{n:'Presse à balles rondes (foin)',cat:'fourrage',roles:['collecte','baler'],req:90,cap:2,c:38000},
+ faneuse:{n:'Faneuse 6 rotors',cat:'fourrage',roles:['faneuse'],req:90,cap:6,c:14000},
+ faneuse2:{n:'Faneuse 10 rotors',cat:'fourrage',roles:['faneuse'],req:130,cap:11,c:29000},
+ pressR:{n:'Presse à balles rondes (foin)',cat:'fourrage',roles:['pressefoin','baler'],req:90,cap:2,c:38000},
  presse:{n:'Presse-enrubanneuse (ensilage)',cat:'fourrage',roles:['collecte','baler'],req:130,cap:2.2,c:98000},
  autoch:{n:'Autochargeuse 40 m³',cat:'fourrage',roles:['collecte','baler'],req:130,cap:2.5,c:78000},
  autoch2:{n:'Autochargeuse 60 m³',cat:'fourrage',roles:['collecte','baler'],req:180,cap:4.5,c:120000},
@@ -478,13 +481,13 @@ function bestMeth(o){const ms=meths(o.crop),sv=((o.plan||{}).harv||{}).meth;if(m
 const KN={till:'Labour',sow:'Semis',fert:'Engrais',harv:'Récolte',bale:'Pressage'};
 const STRAWC=['ble','orge','avoine'];
 // produit d'une récolte : l'herbe pressée à la presse à balles rondes donne du foin (plus léger : 45 % du poids)
-function hvOut(crop,plan){const cr=CROPS[crop];if(crop==='prairie'&&plan&&plan.meth==='herbe'){const m=mById((plan.tools||{}).collecte);if(m&&m.k==='pressR')return['foin',.45]}return[cr.out,1]}
+function hvOut(crop,plan){const cr=CROPS[crop];if(crop==='prairie'&&plan&&plan.meth==='herbeFoin')return['foin',.45];return[cr.out,1]}
 function jobOf(crop,kind,fert,meth){let ops;
   if(kind==='till')ops=['prep'];else if(kind==='bale')ops=['bale'];else if(kind==='sow'){const sp=CROPS[crop].sop;ops=sp?[sp]:[]}else if(kind==='fert')ops=['engrais'];
   else{const ms=meths(crop);ops=[ms.includes(meth)?meth:ms[0]]}
   return{ops,roles:[...new Set(ops.flatMap(op=>OPS[op].roles))]}}
 const growProg=(o,t)=>o.st==='grow'&&o.until?Math.min(1,(t-o.start)/(o.until-o.start)):0;
-const fertOpen=(o,t)=>o.st==='grow'&&!o.fertOk&&!o.fjob&&!CROPS[o.crop].perm&&growProg(o,t)<.5;
+const fertOpen=(o,t)=>o.st==='grow'&&!o.fertOk&&!o.fjob&&growProg(o,t)<.5;
 function needHp(tools){let r=0;for(const k in tools){const m=mById(tools[k]);if(m&&towed(m))r=Math.max(r,MACH[m.k].req)}return r}
 // propose le meilleur matériel libre, en reprenant le choix précédent quand c'est possible
 function autoPlan(roles,t,pref){pref=pref||{};const pt=pref.tools||{},tools={},taken=new Set();
@@ -534,7 +537,7 @@ function finishHarvest(id,e){
   const q=cr.y*p.ha*p.q*soilM(p,o.crop)*(o.fertOk?1.25:1)*wm*(.92+hash(e,p.cx)*.16)*k;
   S.stock[out]+=q;o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${PRODUCTS[out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
   if(STRAWC.includes(o.crop))o.straw=q*.6;
-  if(cr.perm){o.st='grow';o.start=e;o.until=e+growMs(p.ha)}
+  if(cr.perm){o.st='grow';o.start=e;o.until=e+growMs(p.ha);o.fertOk=false}
   else{o.st='empty';o.until=null;o.fertOk=false;o.stub=true;o.cycle=true}
   dirty=true}
 // ================= SIMULATION =================
@@ -720,7 +723,7 @@ function planBox(){const{id,kind,crop,fert,plan}=pend;const o=S.own[id],p=BYID[i
   const{ops,roles}=jobOf(crop,kind,fert,plan.meth);const P=problems(id,kind,crop,fert,plan,t);
   const title={bale:`🟡 Pressage de la paille : ≈ ${fmt1(o.straw||0)} t`,till:`🟫 Labour sur ${p.ha} ha${o.straw>0?' (la paille sera enfouie)':''}`,sow:`Semis : ${cr&&cr.e} ${cr&&cr.n} sur ${p.ha} ha`,fert:`🧪 Engrais sur ${p.ha} ha`,harv:`Récolte : ${cr&&cr.e} ${cr&&cr.n} sur ${p.ha} ha`}[kind];
   let h=`<div class="plan"><h3>${title}</h3><div class="sub">${ops.length?ops.map(op=>OPS[op].n).join(' → '):'Plantation à la main'}${kind==='fert'?' · +25 % de récolte':''}</div>`;
-  if(kind==='harv'&&meths(crop).length>1)h+=`<div class="sub" style="margin-top:6px"><b>Méthode</b></div><div class="chips wrap">${meths(crop).map(m=>`<button data-meth="${m}" class="${ops[0]===m?'on':''}">${OPS[m].n}</button>`).join('')}</div>`;
+  if(kind==='harv'&&meths(crop).length>1)h+=`<div class="sub" style="margin-top:6px"><b>Méthode</b></div><div class="chips wrap">${meths(crop).map(m=>`<button data-meth="${m}" class="${ops[0]===m?'on':''}">${{herbeFoin:'🌿 Foin',herbe:'🟫 Ensilage (presse/autochargeuse)',herbeEns:'🟫 Ensilage (ensileuse)'}[m]||OPS[m].n}</button>`).join('')}</div>`;
   if(kind==='sow'){const have=S.seeds[crop]||0,miss=p.ha-have;
     h+=`<div class="need ${miss>0?'ko':'ok'}">${miss>0?'✗':'✓'} Semences : ${fmt(have)} / ${p.ha} ha${miss>0?` <button class="big sm acc" data-qbuy="seed" data-n="${miss}" ${S.money<miss*cr.seed?'disabled':''}>Acheter ${fmt(miss)} ha · ${eur(miss*cr.seed)}</button>`:''}</div>`;
   }
@@ -790,7 +793,7 @@ function renderSheet(){
           if(o.fertOk)h+='<div class="need ok">✓ Engrais épandu : +25 %</div>';
           else if(o.fjob)h+=timer(o.fjob.start,o.fjob.until,"🧪 Épandage d'engrais");
           else if(fertOpen(o,t)&&!(pend&&pend.id===sel))h+=`<button class="big ghost sm" data-fertopen="1">🧪 Épandre l'engrais (+25 %)</button>`;
-          else if(!cr.perm)h+='<div class="sub">Trop tard pour l\'engrais (seulement pendant la première moitié de la pousse)</div>'}
+          else h+='<div class="sub">Trop tard pour l\'engrais (seulement pendant la première moitié de la pousse)</div>'}
         else if(o.st==='ready')h+=`<p><b>✅ Prêt à récolter !</b></p>`;
         else if(o.st==='harv')h+=timer(o.start,o.until,'🚜 Récolte en cours');
         const us=['tilling','sowing','harv','baling'].includes(o.st)?o.used:o.fjob?o.fjob.used:null;
@@ -798,8 +801,8 @@ function renderSheet(){
         if(o.block)h+=`<div class="blk">⚠️ ${esc(o.block)}</div>`;
         if(o.ylast)h+=`<div class="sub">Dernière récolte : ${fmt1(o.ylast)} t</div>`;
         if(cr&&STRAWC.includes(o.crop))h+=`<label class="tog"><input type="checkbox" id="autostraw" ${o.autoStraw?'checked':''}> Presser la paille automatiquement avant le labour</label>`;
-        if(cr){h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?'':', labourer et ressemer la même culture'} tout seul</label>`;
-          if(!cr.perm)h+=`<label class="tog"><input type="checkbox" id="fert" ${o.fert?'checked':''}> Épandre l'engrais automatiquement</label>`}
+        if(cr){h+=`<label class="tog"><input type="checkbox" id="auto" ${o.auto?'checked':''}> Automatique : récolter${cr.perm?' à chaque repousse (pas besoin de ressemer)':', labourer et ressemer la même culture'} tout seul</label>`;
+          h+=`<label class="tog"><input type="checkbox" id="fert" ${o.fert?'checked':''}> Épandre l'engrais automatiquement${cr.perm?' à chaque repousse':''}</label>`}
         if(pend&&pend.id===sel)h+=planBox();
         if(o.st==='tilled'&&!(pend&&pend.id===sel))h+=`<h3>Choisir quoi semer</h3><div class="grid">${Object.keys(CROPS).map(k=>cropOpt(sel,k,o)).join('')}</div>`;
         if(o.st==='grow')h+=`<div class="row" style="margin-top:12px"><button class="big ghost sm" data-confirm="destroy">Détruire la culture</button></div>`;
