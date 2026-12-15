@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#10242e">
-<meta name="bf-version" content="202612151910">
+<meta name="bf-version" content="202612151925">
 <title>Breizh Farm Manager</title>
 <meta name="claude:search" content="Jeu mobile de gestion agricole en temps réel et hors ligne sur une carte de la Bretagne, entre Farm Manager et Farming Simulator, façon jeu d'attente : 1 hectare met 20 secondes à pousser, même appli fermée. On achète champs, semences, engrais, animaux, tracteurs et outils, on construit silos, étables, usines et cidreries, puis on vend sur les marchés bretons.">
 <style>
@@ -170,7 +170,7 @@ const PRODUCTS={
  farineble:{n:'Farine de blé',p:650,cat:'gen',e:'🥡'},pain:{n:'Pain',p:2500,cat:'gen',e:'🥖'},gateau:{n:'Gâteau breton & kouign-amann',p:7000,cat:'gen',e:'🍰'},
  galettes:{n:'Crêpes & galettes',p:4000,cat:'gen',e:'🫓'},biere:{n:'Bière bretonne',p:1400,cat:'gen',e:'🍺'},huile:{n:'Huile de colza',p:1500,cat:'gen',e:'🫙'},
  flocons:{n:"Flocons d'avoine",p:900,cat:'gen',e:'🥣'},laine:{n:'Laine',p:1500,cat:'gen',e:'🧶'},laitchevre:{n:'Lait de chèvre',p:900,cat:'gen',e:'🍼'},
- chevre:{n:'Fromage de chèvre',p:12000,cat:'gen',e:'🧀'},poulain:{n:'Poulain',p:15000,cat:'gen',e:'🐴'},miel:{n:'Miel',p:9000,cat:'gen',e:'🍯'},paille:{n:'Paille',p:80,cat:'gen',e:'🟡'},foin:{n:'Foin',p:120,cat:'gen',e:'🌿'}
+ chevre:{n:'Fromage de chèvre',p:12000,cat:'gen',e:'🧀'},poulain:{n:'Poulain',p:15000,cat:'gen',e:'🐴'},miel:{n:'Miel',p:9000,cat:'gen',e:'🍯'},paille:{n:'Paille',p:80,cat:'gen',e:'🟡'},fourrage:{n:'Ensilage en fermentation',p:0,cat:'ens',e:'⏳',nosell:1},foin:{n:'Foin',p:120,cat:'gen',e:'🌿'}
 };
 const CATS={grain:{n:'Céréales & graines',base:300},ens:{n:'Ensilage',base:0},gen:{n:'Hangar (légumes, fruits, foin, paille, produits)',base:300}};
 const ENGRAIS={p:520,dose:.3};
@@ -535,13 +535,17 @@ function finishHarvest(id,e){
   const wm=cr.perm&&cr.out==='ensilage'?w.g:w.m;
   const[out,k]=hvOut(o.crop,(o.plan||{}).harv);
   const q=cr.y*p.ha*p.q*soilM(p,o.crop)*(o.fertOk?1.25:1)*wm*(.92+hash(e,p.cx)*.16)*k;
-  S.stock[out]+=q;o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${PRODUCTS[out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
+  if(out==='ensilage'){S.stock.fourrage+=q;(S.ferm=S.ferm||[]).push({q,at:e+FERM})}else S.stock[out]+=q;
+  o.ylast=q;S.nh=(S.nh||0)+1;addLog(`Récolte : ${fmt1(q)} t ${out==='ensilage'?'à ensiler (prêt dans '+dur(FERM)+')':PRODUCTS[out].n.toLowerCase()} (${p.ha} ha près de ${p.city.n})`,e);
   if(STRAWC.includes(o.crop))o.straw=q*.6;
   if(cr.perm){o.st='grow';o.start=e;o.until=e+growMs(p.ha);o.fertOk=false}
   else{o.st='empty';o.until=null;o.fertOk=false;o.stub=true;o.cycle=true}
   dirty=true}
 // ================= SIMULATION =================
+const FERM=15*MIN;
+function fermentNext(){return(S.ferm||[]).reduce((a,b)=>Math.min(a,b.at),Infinity)}
 function events(t){
+  if(S.ferm&&S.ferm.length){let done=0;S.ferm=S.ferm.filter(b=>{if(b.at<=t){S.stock.fourrage=Math.max(0,S.stock.fourrage-b.q);S.stock.ensilage+=b.q;done+=b.q;return false}return true});if(done){addLog(`Ensilage prêt : ${fmt1(done)} t sorties de fermentation`,t);dirty=true}}
   let guard=0,changed=true;
   while(changed&&guard++<30){changed=false;
     const ids=fields().sort((a,b)=>(S.own[a].until||0)-(S.own[b].until||0));
@@ -755,6 +759,7 @@ function herdBox(a,shopBtns){const A=ANIMALS[a],n=Math.min(S.anim[a],room(a)),r=
   if(LITTER[a]){const L=LITTER[a]*n,ok=S.stock.paille>=L/60;h+=`<div class="need ${ok?'ok':''}">${ok?'✓':'○'} Litière : ${rate(L)} paille · stock ${fmt1(S.stock.paille)} t${ok?' → +10 % de production':' (sans paille, pas de bonus)'}</div>`}
   h+=`<div class="need ${k>=.999?'ok':'ko'}">${k>=.999?'✓':'⚠️'} Produit ${Object.entries(A.out).map(([p,v])=>(k<=0?'0':rate(v*n*k))+' '+pn(p)+(k<.999?` (max ${rate(v*n)})`:'')).join(', ')}${k<.999?` · ${Math.round(k*100)} % (${needMissing(A.b).length?'matériel manquant':Object.keys(A.out).some(p=>freeIn(PRODUCTS[p].cat)<1)?'stockage plein':'pas assez à manger'})`:''}</div>`;
   return h}
+function fermBox(){const f=S.stock.fourrage||0;if(f<.05)return'';const nx=fermentNext();return`<div class="need">⏳ En fermentation : ${fmt1(f)} t · prochain lot prêt dans <b data-cd="${nx}"></b></div>`}
 function bldOpt(b,id){const B=bdef(b,id);const L=(o,u)=>Object.entries(o).map(([k,v])=>`${rate(v).replace('≈ 0','très peu')} ${k==='cereales'?'céréales':PRODUCTS[k].n.toLowerCase()}`).join(' + ');
   const what=B.cap?`Capacité ${Object.values(B.cap).map(v=>fmt(v)+' t').join(', ')}`:B.hold?Object.entries(B.hold).map(([a,v])=>`${fmt(v)} places ${ANIMALS[a].e}`).join(''):B.in?`${L(B.in)} → ${B.out?L(B.out):eur(B.cash)+'/min'}`:B.out?`${L(B.out)}`:B.cash?`${eur(B.cash)}/min d'électricité`:esc(B.d);
   return`<button class="opt${S.money<B.c?' dim':''}" data-build="${b}"><strong>${B.e} ${B.n}</strong>${eur(B.c)}<br>${what}</button>`}
@@ -770,6 +775,7 @@ function renderSheet(){
       if(!o)h+=`<div class="row" style="margin-top:12px"><button class="big acc" id="buy" ${S.money<c.price?'disabled':''}>Acheter ${eur(c.price)}</button></div>`;
       else if(o.b){const B=bdef(o.b,sel);
         h+=`<p>${esc(B.d)} · taille ×${fmt1(B.k)} (champ de ${c.ha} ha)</p>`;
+        if(o.b==='silens')h+=`<div class="kv"><span>Ensilage prêt</span><span>${fmt1(S.stock.ensilage)} t</span></div>`+fermBox();
         if(o.b==='rucher')h+=`<div class="need ok">🌼 Bonus fleurs : ×${fmt1(flowerBoost())} (champs de colza, blé noir, prairie ou verger en pousse)</div>`;
         if(B.hold)for(const a in B.hold){const A=ANIMALS[a];h+=`<div class="kv"><span>${A.e} ${A.n}s</span><span>${fmt(S.anim[a])} / ${fmt(room(a))} places (tous tes bâtiments)</span></div>${herdBox(a)}<button class="big acc sm" data-goshop="anim" style="margin-top:8px">Acheter des animaux</button>`}
         if(B.in)h+=`<h3>Matières premières</h3>`+Object.entries(B.in).map(([k,v])=>{const have=haveOf(k);const nm=k==='cereales'?'🌾 Céréales (blé, orge, maïs, avoine)':PRODUCTS[k].e+' '+PRODUCTS[k].n;return`<div class="need ${have>=v?'ok':'ko'}">${have>=v?'✓':'✗'} ${nm} : ${fmt1(have)} t en stock · il en faut ${rate(v)}</div>`}).join('');
@@ -817,7 +823,7 @@ function renderSheet(){
     h+=`<h2>Marché</h2><div class="sub">Prix en €/t · nouvelle cotation dans <b data-cd="${nxt}"></b></div>
       <div class="seg"><button data-mm="prod" class="${mktMode==='prod'?'on':''}">Vendre mes produits</button><button data-mm="ville" class="${mktMode==='ville'?'on':''}">Prix par ville</button></div>`;
     if(mktMode==='prod'){
-      const ps=Object.keys(PRODUCTS).filter(p=>S.stock[p]>=.05);
+      const ps=Object.keys(PRODUCTS).filter(p=>S.stock[p]>=.05&&!PRODUCTS[p].nosell);
       if(!ps.length)h+=`<p class="sub">Rien à vendre pour l'instant : tes récoltes et productions apparaîtront ici.</p>`;
       h+=ps.map(p=>{const list=CITIES.map(c=>[c,price(p,c.id)]).sort((a,b)=>b[1]-a[1]);const cid=mktSel[p]&&CITIES.some(c=>c.id===mktSel[p])?mktSel[p]:list[0][0].id;const v=price(p,cid),q=S.stock[p];
         return`<div class="prod"><div><b>${PRODUCTS[p].e} ${PRODUCTS[p].n}</b> ${trend(p)}<div class="sub">Stock : ${fmt1(q)} t</div></div><div style="text-align:right"><b>${eur(q*v)}</b><div class="sub">${fmt(v)} €/t</div></div>
@@ -825,7 +831,7 @@ function renderSheet(){
           <div class="acts"><button data-sell="${p}" data-c="${cid}" data-f=".25">25 %</button><button data-sell="${p}" data-c="${cid}" data-f=".5">50 %</button><button data-sell="${p}" data-c="${cid}" data-f="1">Tout vendre</button></div></div>`}).join('');
     }else{const city=CITIES.find(c=>c.id===mktCity);
       h+=`<label class="pick"><span>Ville</span><select id="citySel">${CITIES.map(c=>`<option value="${c.id}" ${c.id===mktCity?'selected':''}>${esc(c.n)} — ${esc(c.d)}</option>`).join('')}</select></label>`;
-      const ps=Object.keys(PRODUCTS).sort((a,b)=>(S.stock[b]>=.05)-(S.stock[a]>=.05));
+      const ps=Object.keys(PRODUCTS).filter(p=>!PRODUCTS[p].nosell).sort((a,b)=>(S.stock[b]>=.05)-(S.stock[a]>=.05));
       h+=ps.map(p=>{const v=price(p,mktCity),[bc,bv]=bestCity(p),has=S.stock[p]>=.05;
         return`<div class="prod"${has?'':' style="opacity:.55"'}><div><b>${PRODUCTS[p].e} ${PRODUCTS[p].n}</b><div class="sub">Stock ${fmt1(S.stock[p])} t${bc.id!==mktCity?` · mieux à ${esc(bc.n)} (${fmt(bv)})`:' · meilleur prix ✓'}</div></div><div style="text-align:right"><b>${fmt(v)} ${trend(p)}</b><div class="sub">${has?eur(S.stock[p]*v):''}</div></div>${has?`<div class="acts"><button data-sell="${p}" data-c="${mktCity}" data-f=".25">25 %</button><button data-sell="${p}" data-c="${mktCity}" data-f=".5">50 %</button><button data-sell="${p}" data-c="${mktCity}" data-f="1">Tout vendre</button></div>`:''}</div>`}).join('')}
   }
@@ -852,6 +858,7 @@ function renderSheet(){
     const net=S.money+landValue()+bv+mv+stockV+av-S.debt;const cp=caps();
     h+=`<h2>Ma ferme</h2><div class="kv" style="margin-top:8px"><span>Surface</span><span>${fmt(totalHa())} ha (${fields().length} champs)</span><span>Animaux</span><span>${Object.keys(ANIMALS).filter(k=>S.anim[k]).map(k=>fmt(S.anim[k])+' '+ANIMALS[k].e).join(' · ')||'aucun'}</span><span>Foncier</span><span>${eur(landValue())}</span><span>Matériel</span><span>${eur(mv)}</span><span>Stocks</span><span>${eur(stockV)}</span><span>Emprunt</span><span>${eur(S.debt)}</span><span>Patrimoine net</span><span><b>${eur(net)}</b></span></div>`;
     h+=`<h3>Stocks</h3>`;for(const cat in CATS){const u=used(cat),c=cp[cat];h+=`<div class="row sub"><span>${CATS[cat].n}</span><span>${fmt(u)} / ${fmt(c)} t</span></div><div class="bar"><i class="${u>c*.9?'warn':''}" style="width:${c?Math.min(100,u/c*100):0}%"></i></div>`}
+    h+=fermBox();
     const sd=Object.entries(S.seeds).filter(([k,v])=>v>0);h+=`<div class="sub">Semences : ${sd.length?sd.map(([k,v])=>`${CROPS[k].n.toLowerCase()} ${fmt(v)} ha`).join(', '):'aucune'} · engrais ${fmt1(S.engrais)} t</div>`;
     const hs=S.hist.slice(-12);const mx=Math.max(1,...hs.map(x=>Math.max(x.rev,x.cost)));
     {const R=costRates();h+=`<h3>Dépenses fixes actuelles</h3><ul class="ops">${[['🌾 Taxe foncière',R.land],['🏭 Entretien des bâtiments',R.bld],['🚜 Entretien du matériel',R.mach],['🏦 Intérêts de l\'emprunt',R.loan],['⚠️ Agios du découvert',R.od]].filter(x=>x[1]>.005).map(([n,v])=>`<li><span>${n}</span><b>${eur(v)}/min · ${eur(v*60)}/h</b></li>`).join('')}<li><span><b>Total</b></span><b>${eur(R.total)}/min · ${eur(R.total*60*8)} par nuit de 8 h</b></li></ul><div class="sub">Les semences, l'engrais, le carburant et les achats automatiques s'ajoutent quand ils servent.</div>`}
